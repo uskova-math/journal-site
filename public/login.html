@@ -20,6 +20,8 @@
     <h1>Журнал групп</h1>
     <label class="flabel" for="pw">Пароль учителя</label>
     <input type="password" id="pw" autocomplete="current-password" required autofocus>
+    <label class="flabel" for="otp" id="otp-label" hidden>Код из приложения</label>
+    <input id="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" hidden>
     <p class="err" id="err" role="alert"></p>
     <button class="btn" type="submit">Войти</button>
   </form>
@@ -29,8 +31,10 @@ document.getElementById('f').addEventListener('submit', async function (e) {
   e.preventDefault();
   var err = document.getElementById('err'); err.textContent = '';
   try {
-    var r = await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    var code=document.getElementById('otp');
+    var r = await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value, code:code.value }) });
     var j = await r.json().catch(function () { return {}; });
+    if(j.needsCode){document.getElementById('otp-label').hidden=false;code.hidden=false;code.required=true;code.value='';code.focus();}
     if (r.ok) location.href = '/t/'; else err.textContent = j.error || 'Не получилось войти.';
   } catch (x) { err.textContent = 'Нет связи с сайтом. Проверьте интернет.'; }
 });
