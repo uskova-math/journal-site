@@ -1,0 +1,17 @@
+name: Проверка журнала
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --no-warnings --test test/release.test.js
+      - run: bash -n deploy/update.sh && bash -n deploy/install.sh
