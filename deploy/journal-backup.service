@@ -1,8 +1,10 @@
 [Unit]
-Description=Журнал групп: копия базы
+Description=Журнал групп: полная резервная копия
 
 [Service]
 Type=oneshot
 User=journal
 Environment=DATA_DIR=/var/lib/journal
+EnvironmentFile=-/etc/journal-backup.env
+UMask=0077
 ExecStart=/usr/local/bin/node --no-warnings /opt/journal/server/backup.js

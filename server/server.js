@@ -14,35 +14,52 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const zlib = require('node:zlib');
+const { readZip, invalid } = require('./archive');
 const { DatabaseSync } = require('node:sqlite');
 const push = require('./push');
+const { writeJson, createBackup } = require('./backup');
+const totp = require('./totp');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const FILES_DIR = path.join(DATA_DIR, 'files');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
-const PORT = +process.env.PORT || 3000;
+const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST || '127.0.0.1';
 fs.mkdirSync(FILES_DIR, { recursive: true });
 
 /* ---------- настройки и пароль ---------- */
-function loadConfig() { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch { return {}; } }
-function saveConfig(c) { fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2), { mode: 0o600 }); }
+function loadConfig() { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch (e) { if(e.code==='ENOENT')return {}; throw e; } }
+function saveConfig(c) { c.sessionVersion=crypto.randomUUID(); writeJson(CONFIG_PATH,c); }
 function setPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(pw, salt, 64).toString('hex');
   const c = loadConfig(); c.salt = salt; c.hash = hash; saveConfig(c);
 }
-function checkPassword(pw) {
-  const c = loadConfig();
+function checkPassword(pw, c) {
   if (!c.hash || typeof pw !== 'string') return false;
   const h = crypto.scryptSync(pw, c.salt, 64);
   const want = Buffer.from(c.hash, 'hex');
   return h.length === want.length && crypto.timingSafeEqual(h, want);
 }
 
+if (process.argv[2] === 'setup-2fa' || process.argv[2] === 'disable-2fa') {
+  const c=loadConfig();
+  if (!c.hash) throw new Error('Сначала задайте пароль преподавателя.');
+  if (process.argv[2] === 'disable-2fa') {
+    delete c.totp; saveConfig(c); console.log('Второй фактор отключён. Войдите заново.'); return;
+  }
+  const secret=totp.newSecret();
+  console.log('Добавьте вручную в приложение-аутентификатор: HelenMath, ключ '+secret+', по времени, 6 цифр.');
+  const rl=require('node:readline').createInterface({input:process.stdin,output:process.stdout});
+  rl.question('Введите текущий код для подтверждения: ',answer=>{
+    rl.close();
+    if(totp.matchingStep(secret,answer.trim())===null){console.error('Код не подошёл.');process.exitCode=1;return;}
+    const config=loadConfig(); config.totp=secret; saveConfig(config); console.log('Вход по паролю и коду включён.');
+  });
+  return;
+}
 if (process.argv[2] === 'set-password') {
   let input = '';
   process.stdin.setEncoding('utf8');
@@ -73,6 +90,9 @@ db.exec(`
     student_id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created INTEGER NOT NULL);
 `);
 try { db.exec('ALTER TABLE files ADD COLUMN owner TEXT'); } catch { /* уже есть */ }
+if (!db.prepare('PRAGMA table_info(sessions)').all().some(col=>col.name==='auth_version'))
+  db.exec('ALTER TABLE sessions ADD COLUMN auth_version TEXT');
+db.exec('CREATE TABLE IF NOT EXISTS totp_steps (version TEXT PRIMARY KEY, step INTEGER NOT NULL)');
 const Q = {
   list: db.prepare('SELECT id, data, updated FROM docs WHERE coll = ?'),
   get: db.prepare('SELECT data FROM docs WHERE coll = ? AND id = ?'),
@@ -83,8 +103,8 @@ const Q = {
   fileRecent: db.prepare('SELECT COUNT(*) AS n FROM files WHERE owner = ? AND created > ?'),
   fileGet: db.prepare('SELECT * FROM files WHERE id = ?'),
   fileDel: db.prepare('DELETE FROM files WHERE id = ?'),
-  sesAdd: db.prepare('INSERT INTO sessions (token, created) VALUES (?, ?)'),
-  sesGet: db.prepare('SELECT created FROM sessions WHERE token = ?'),
+  sesAdd: db.prepare('INSERT INTO sessions (token, created, auth_version) VALUES (?, ?, ?)'),
+  sesGet: db.prepare('SELECT created,auth_version FROM sessions WHERE token = ?'),
   sesDel: db.prepare('DELETE FROM sessions WHERE token = ?'),
   sesOld: db.prepare('DELETE FROM sessions WHERE created < ?'),
   linkBySid: db.prepare('SELECT token FROM student_links WHERE student_id = ?'),
@@ -102,6 +122,7 @@ function putDoc(coll, id, data) { Q.put.run(coll, id, JSON.stringify(data), Date
 function isPlain(o) { return o && typeof o === 'object' && !Array.isArray(o); }
 function merge(target, src) {
   for (const k of Object.keys(src)) {
+    if (['__proto__','constructor','prototype'].includes(k)) throw Object.assign(new Error('Недопустимое поле.'),{status:400});
     const v = src[k];
     if (isPlain(v) && isPlain(target[k])) merge(target[k], v);
     else target[k] = v;
@@ -140,16 +161,16 @@ async function readJson(req) {
   try { return JSON.parse(b.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('bad_json'), { status: 400 }); }
 }
 function cookies(req) {
-  const out = {};
+  const out = Object.create(null);
   (req.headers.cookie || '').split(';').forEach(p => {
-    const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+    const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = p.slice(i + 1).trim();
   });
   return out;
 }
 function isHttps(req) { return req.headers['x-forwarded-proto'] === 'https'; }
 function token(n) { return crypto.randomBytes(n).toString('base64url'); }
 
-const MIME_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const MIME_BY_EXT = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 function sendStatic(res, file, extraHeaders) {
   fs.readFile(file, (err, buf) => {
     if (err) return send(res, 404, 'Не найдено', { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -164,7 +185,9 @@ function isTeacher(req) {
   const t = cookies(req).sid;
   if (!t || t.length < 20) return false;
   const r = Q.sesGet.get(t);
-  return !!r && r.created > Date.now() - SESSION_DAYS * 864e5;
+  if (!r || r.created <= Date.now() - SESSION_DAYS * 864e5) return false;
+  const config=loadConfig();
+  return !!config.hash && r.auth_version === (config.sessionVersion || null);
 }
 const attempts = new Map();
 function tooManyAttempts(ip) {
@@ -185,8 +208,10 @@ function safeMime(m) {
 function fileId() { return crypto.randomBytes(16).toString('hex'); }
 function storeFile(buf, name, mime, id, owner) {
   id = id || fileId();
-  fs.writeFileSync(path.join(FILES_DIR, id), buf);
-  Q.fileAdd.run(id, String(name || 'файл').slice(0, 200), safeMime(mime), buf.length, Date.now(), owner || 'teacher');
+  const target=path.join(FILES_DIR,id);
+  fs.writeFileSync(target,buf,{flag:'wx',mode:0o600});
+  try { Q.fileAdd.run(id, String(name || 'файл').slice(0, 200), safeMime(mime), buf.length, Date.now(), owner || 'teacher'); }
+  catch(e) { fs.unlinkSync(target); throw e; }
   return { id, url: '/_blob/' + id, contentType: safeMime(mime), sizeBytes: buf.length };
 }
 function dropFile(id) {
@@ -205,7 +230,7 @@ function serveFile(req, res, id, download) {
       'Content-Type': f.mime + (f.mime.startsWith('text/') ? '; charset=utf-8' : ''),
       'Content-Length': st.size,
       'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(f.name),
-      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Cache-Control': 'private, no-store',
     });
     if (f.mime.startsWith('text/')) headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
     headers['Accept-Ranges'] = 'bytes';
@@ -219,11 +244,11 @@ function serveFile(req, res, id, download) {
       headers['Content-Length'] = b - a + 1;
       res.writeHead(206, headers);
       if (req.method === 'HEAD') return res.end();
-      return fs.createReadStream(p, { start: a, end: b }).pipe(res);
+      return fs.createReadStream(p, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
     }
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(p).pipe(res);
+    fs.createReadStream(p).on('error', () => res.destroy()).pipe(res);
   });
 }
 
@@ -289,7 +314,7 @@ function variantSet(v) {
 // Баллы за вторую часть ставит учитель вручную (коллекция vscores)
 function part2Score(vid, sid) {
   const d = getDoc('vscores', (vid + '_' + sid).slice(0, 64));
-  return d && typeof d.score === 'number' && isFinite(d.score) ? d.score : null;
+  return d && d.studentId === sid && d.variantId === vid && typeof d.score === 'number' && isFinite(d.score) ? d.score : null;
 }
 // Шкалы перевода первичных баллов во вторичные (настраивает учитель)
 function publicScales() {
@@ -302,14 +327,22 @@ function publicVariant(id, v, sid, gids) {
   return {
     id, title: v.title || 'Вариант', set: variantSet(v), order: v.order || 0,
     part1: (v.part1 || []).map(strip), part2: (v.part2 || []).map(strip),
-    result: attemptsPublic(getDoc('attempts', (id + '_' + sid).slice(0, 64)), v),
+    result: attemptsPublic(studentRecord('attempts',id,sid).data, v),
     p2: part2Score(id, sid),
     groups: gids ? (v.groups || []).filter(g => gids.has(g)) : [],
-    sub: publicSub(getDoc('submissions', subId('var-' + id, sid))),
+    sub: publicSub(studentRecord('submissions','var-'+id,sid).data),
   };
 }
 
-function subId(lessonId, sid) { return (lessonId + '_' + sid).slice(0, 64); }
+function studentRecord(coll,parent,sid) {
+  const field=coll==='submissions'?'lessonId':'variantId';
+  const legacy=(parent+'_'+sid).slice(0,64), existing=getDoc(coll,legacy);
+  if(existing && existing[field]===parent && existing.studentId===sid) return {id:legacy,data:existing};
+  const id=crypto.createHash('sha256').update(JSON.stringify([coll,parent,sid])).digest('hex');
+  const extra=getDoc(coll,id);
+  if(extra && extra[field]===parent && extra.studentId===sid) return {id,data:extra};
+  return {id:existing?id:legacy,data:null};
+}
 function publicSub(d) {
   if (!d) return null;
   const fb = d.fb && d.fb.at ? { text: String(d.fb.text || ''), files: Array.isArray(d.fb.files) ? d.fb.files : [], audio: d.fb.audio || null, at: d.fb.at } : null;
@@ -393,8 +426,8 @@ async function studentApi(req, res, tok, action) {
     const vid = String(body.variantId || '');
     const v = variantFor(vid, ctx.gids);
     if (!v) return json(res, 404, { error: 'Вариант не найден.' });
-    const aid = (vid + '_' + sid).slice(0, 64);
-    const doc = getDoc('attempts', aid) || { variantId: vid, studentId: sid, attempts: [] };
+    const record = studentRecord('attempts',vid,sid), aid = record.id;
+    const doc = record.data || { variantId: vid, studentId: sid, attempts: [] };
     const clientId = String(body.clientId || '').slice(0, 64);
     let att = clientId && doc.attempts.find(x => x.clientId === clientId);
     if (!att) {
@@ -429,8 +462,8 @@ async function studentApi(req, res, tok, action) {
     const v = variantFor(vid, ctx.gids);
     if (!v) return json(res, 404, { error: 'Вариант не найден.' });
     const t = (v.part1 || []).find(x => String(x.n) === n);
-    const aid = (vid + '_' + sid).slice(0, 64);
-    const doc = getDoc('attempts', aid);
+    const record = studentRecord('attempts',vid,sid), aid = record.id;
+    const doc = record.data;
     const pub = doc && attemptsPublic(doc, v);
     if (!t || !pub || (pub.wrong[n] || 0) < 3) return json(res, 403, { error: 'Ответ откроется после трёх неверных попыток.' });
     const ans = String(t.answer || '').split('|')[0];
@@ -445,8 +478,8 @@ async function studentApi(req, res, tok, action) {
     if (v) lesson = { groupId: (v.groups || []).find(id => ctx.gids.has(id)), variant: true };
   } else if (ID_RE.test(lessonId)) lesson = getDoc('lessons', lessonId);
   if (!lesson || !ctx.gids.has(lesson.groupId)) return json(res, 404, { error: 'Занятие не найдено.' });
-  const id = subId(lessonId, sid);
-  const cur = getDoc('submissions', id) || { lessonId, studentId: sid, groupId: lesson.groupId, files: [], comment: '', created: Date.now() };
+  const record = studentRecord('submissions',lessonId,sid), id=record.id;
+  const cur = record.data || { lessonId, studentId: sid, groupId: lesson.groupId, files: [], comment: '', created: Date.now() };
   if (action === 'submit') {
     const add = [];
     for (const fid of Array.isArray(body.files) ? body.files.slice(0, 30) : []) {
@@ -476,11 +509,11 @@ async function studentApi(req, res, tok, action) {
   if (action === 'remove') {
     const fid = String(body.fileId || '');
     const f = Q.fileGet.get(fid);
-    if (!f || f.owner !== sid) return json(res, 404, { error: 'Файл не найден.' });
+    if (!f || f.owner !== sid || !cur.files.some(item=>item.id===fid)) return json(res, 404, { error: 'Файл не найден.' });
     cur.files = cur.files.filter(x => x.id !== fid);
     cur.updated = Date.now();
     if (cur.files.length || cur.comment) putDoc('submissions', id, cur); else Q.del.run('submissions', id);
-    Q.fileDel.run(fid); fs.rm(path.join(FILES_DIR, fid), { force: true }, () => {});
+    if (!allDocs('submissions').some(s=>(s.data.files||[]).some(item=>item.id===fid))) dropFile(fid);
     return json(res, 200, { sub: cur.files.length || cur.comment ? publicSub(cur) : null });
   }
   return json(res, 404, { error: 'Не найдено.' });
@@ -526,7 +559,7 @@ function studentPayload(tok) {
     labels: Array.isArray(l.labels) ? l.labels : null,
     video: l.video || '', files: l.noHw ? [] : (l.files || []), board: l.board || [],
     mark: (l.marks || {})[sid] || {},
-    sub: publicSub(getDoc('submissions', subId(l.id, sid))),
+    sub: publicSub(studentRecord('submissions',l.id,sid).data),
   }));
   return {
     student: { id: sid, name: me.name, paidUntil: isPaymentDate(paymentDate) ? paymentDate : null },
@@ -545,60 +578,114 @@ function studentPayload(tok) {
   };
 }
 
-/* ---------- импорт архива из журнала на Claude ---------- */
-function readZip(buf) {
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw Object.assign(new Error('Это не zip-архив.'), { status: 400 });
-  const count = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16);
-  const entries = new Map();
-  for (let i = 0; i < count; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw Object.assign(new Error('Архив повреждён.'), { status: 400 });
-    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
-    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32);
-    const loff = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nlen);
-    const lnlen = buf.readUInt16LE(loff + 26), lxlen = buf.readUInt16LE(loff + 28);
-    const start = loff + 30 + lnlen + lxlen;
-    entries.set(name, { method, start, csize });
-    p += 46 + nlen + xlen + clen;
-  }
-  return {
-    names: [...entries.keys()],
-    read(name) {
-      const e = entries.get(name); if (!e) return null;
-      const data = buf.subarray(e.start, e.start + e.csize);
-      if (e.method === 0) return data;
-      if (e.method === 8) return zlib.inflateRawSync(data);
-      throw Object.assign(new Error('Неподдерживаемое сжатие в архиве.'), { status: 400 });
-    },
-  };
+// A file URL contains no credential. The browser receives a separate, path-scoped
+// cookie for each cabinet, so siblings can use the same device in different tabs.
+function fileCredential(tok) {
+  return crypto.createHash('sha256').update('journal-files:' + tok).digest('hex');
 }
-function importArchive(buf) {
-  const z = readZip(buf);
-  const dataBuf = z.read('data.json');
-  if (!dataBuf) throw Object.assign(new Error('В архиве нет data.json.'), { status: 400 });
-  const data = JSON.parse(dataBuf.toString('utf8'));
-  const meta = data.files || {};
-  let nf = 0;
-  for (const id of Object.keys(meta)) {
-    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) continue;
-    const b = z.read('files/' + id);
-    if (!b) continue;
-    storeFile(b, meta[id].name, meta[id].type, id); nf++;
+function visibleFiles(payload) {
+  const ids = new Set();
+  function add(files) {
+    for (const f of files || []) if (f && f.kind !== 'link') {
+      const id = f.id || /^\/_blob\/([\w-]+)$/.exec(f.url || '')?.[1];
+      if (id) ids.add(id);
+    }
   }
-  db.exec('BEGIN');
+  function submission(s) {
+    if (!s) return;
+    add(s.files);
+    if (s.fb) { add(s.fb.files); add([s.fb.audio]); }
+  }
+  if (!payload) return ids;
+  for (const l of payload.lessons) { add(l.files); add(l.board); submission(l.sub); }
+  for (const v of payload.variants) {
+    for (const task of [...v.part1, ...v.part2]) add(task.files);
+    submission(v.sub);
+  }
+  for (const c of payload.catalogs) for (const t of c.tasks) { add(t.materials); add(t.full); }
+  return ids;
+}
+const fileGrants = new Map();
+const changeCount = db.prepare('SELECT total_changes() AS n');
+let grantVersion = -1;
+function mayReadStudentFile(req, sid, fid) {
+  const current = linkFor(sid), proof = cookies(req).journal_files || '';
+  if (!current || !/^[0-9a-f]{64}$/.test(proof) ||
+      !crypto.timingSafeEqual(Buffer.from(proof), Buffer.from(fileCredential(current)))) return false;
+  const version = changeCount.get().n;
+  if (version !== grantVersion) { fileGrants.clear(); grantVersion = version; }
+  if (!fileGrants.has(sid)) {
+    if (fileGrants.size >= 256) fileGrants.delete(fileGrants.keys().next().value);
+    fileGrants.set(sid, visibleFiles(studentPayload(current)));
+  }
+  return fileGrants.get(sid).has(fid);
+}
+
+/* ---------- импорт архива из журнала на Claude ---------- */
+function importArchive(buf, confirmation) {
+  const zip=readZip(buf);
+  let data;
+  try { data=JSON.parse(zip.read('data.json').toString('utf8')); }
+  catch { throw invalid('Не удалось прочитать data.json.'); }
+  if(!isPlain(data) || !isPlain(data.files)) throw invalid('В архиве отсутствует список файлов.');
+  for(const coll of ['groups','lessons']) {
+    if(!Array.isArray(data[coll])) throw invalid('В архиве отсутствует раздел '+coll+'.');
+    const seen=new Set();
+    for(const doc of data[coll]) {
+      if(!doc || typeof doc.id!=='string' || !ID_RE.test(doc.id) || seen.has(doc.id) || !isPlain(doc.data))
+        throw invalid('Некорректная запись в разделе '+coll+'.');
+      seen.add(doc.id);
+    }
+  }
+  const groups=new Set(data.groups.map(g=>g.id));
+  for (const {data:g} of data.groups) for (const roster of [g.students,g.archived]) {
+    if (roster!=null && (!Array.isArray(roster) || roster.some(s=>!s || typeof s.id!=='string' || !ID_RE.test(s.id))))
+      throw invalid('Некорректный список учеников.');
+  }
+  for(const {data:l} of data.lessons) {
+    if(!groups.has(l.groupId)) throw invalid('У занятия отсутствует группа.');
+    for(const entries of [l.files,l.board]) {
+      if(entries==null) continue;
+      if(!Array.isArray(entries) || entries.some(f=>!f || !Object.hasOwn(data.files,f.id))) throw invalid('В архиве отсутствует вложение занятия.');
+    }
+  }
+  const entries=Object.entries(data.files);
+  for(const [id,meta] of entries) {
+    if(!/^[\w-]{6,64}$/.test(id) || !isPlain(meta) || !zip.read('files/'+id)) throw invalid('Не удалось проверить вложение.');
+  }
+  const before={groups:allDocs('groups'),lessons:allDocs('lessons')};
+  const receipt=crypto.createHash('sha256').update(buf).update(JSON.stringify(before)).digest('hex');
+  const summary={groups:data.groups.length,lessons:data.lessons.length,files:entries.length,
+    previousGroups:before.groups.length,previousLessons:before.lessons.length};
+  if(confirmation===null) return {...summary,receipt};
+  if(confirmation!==receipt) throw Object.assign(new Error('Архив или журнал изменился. Проверьте архив ещё раз.'),{status:409});
+  createBackup(DATA_DIR,'preimport');
+  const created=[], ids=new Map();
+  db.exec('BEGIN IMMEDIATE');
   try {
-    for (const coll of ['groups', 'lessons']) {
+    for(const [id,meta] of entries) {
+      const bytes=zip.read('files/'+id), old=Q.fileGet.get(id), source=path.join(FILES_DIR,id);
+      if(old && old.owner==='teacher' && old.name===meta.name && old.mime===safeMime(meta.type) &&
+          old.size===bytes.length && fs.existsSync(source) && fs.readFileSync(source).equals(bytes)){
+        ids.set(id,id); continue;
+      }
+      const f=storeFile(bytes,meta.name,meta.type,(old||fs.existsSync(source))?fileId():id);
+      created.push(f.id); ids.set(id,f.id);
+    }
+    for(const {data:l} of data.lessons) for(const f of [...(l.files||[]),...(l.board||[])]) {
+      f.id=ids.get(f.id); f.url='/_blob/'+f.id;
+    }
+    for(const coll of ['groups','lessons']) {
       Q.delColl.run(coll);
-      for (const d of data[coll] || []) if (ID_RE.test(d.id)) putDoc(coll, d.id, d.data);
+      for(const doc of data[coll]) putDoc(coll,doc.id,doc.data);
     }
     db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
-  return { groups: (data.groups || []).length, lessons: (data.lessons || []).length, files: nf };
+  } catch(e) {
+    db.exec('ROLLBACK');
+    for(const id of created) fs.rmSync(path.join(FILES_DIR,id),{force:true});
+    throw e;
+  }
+  return summary;
 }
 
 /* ---------- загрузка вариантов из архива ---------- */
@@ -654,7 +741,10 @@ async function handle(req, res) {
   const p = url.pathname, m = req.method;
   const ip = req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress;
 
-  if (p === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
+  if (p === '/healthz') {
+    db.prepare('SELECT id FROM docs LIMIT 1').get();
+    return send(res, 200, 'ok', { 'Content-Type': 'text/plain', 'Cache-Control':'no-store' });
+  }
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
     const f = path.normalize(path.join(PUBLIC, p));
     if (!f.startsWith(path.join(PUBLIC, 'static'))) return send(res, 404, '');
@@ -667,12 +757,21 @@ async function handle(req, res) {
   if (p === '/login' && m === 'POST') {
     if (tooManyAttempts(ip)) return json(res, 429, { error: 'Слишком много попыток. Подождите 15 минут.' });
     const body = await readJson(req);
-    if (!checkPassword(body.password)) {
+    const config=loadConfig();
+    if (!checkPassword(body.password,config)) {
       attempts.get(ip).n++;
       return json(res, 401, { error: 'Неверный пароль.' });
     }
+    if(config.totp) {
+      if(!body.code) return json(res,401,{needsCode:true,error:'Введите код из приложения-аутентификатора.'});
+      const step=totp.matchingStep(config.totp,body.code);
+      if(step===null || !db.prepare('INSERT INTO totp_steps(version,step) VALUES(?,?) ON CONFLICT(version) DO UPDATE SET step=excluded.step WHERE excluded.step>totp_steps.step').run(config.sessionVersion,step).changes){
+        attempts.get(ip).n++;
+        return json(res,401,{needsCode:true,error:'Нужен новый действующий код.'});
+      }
+    }
     const t = token(32);
-    Q.sesAdd.run(t, Date.now());
+    Q.sesAdd.run(t, Date.now(),config.sessionVersion||null);
     Q.sesOld.run(Date.now() - SESSION_DAYS * 864e5);
     res.setHeader('Set-Cookie', `sid=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${isHttps(req) ? '; Secure' : ''}`);
     return json(res, 200, { ok: true });
@@ -686,9 +785,18 @@ async function handle(req, res) {
 
   let mm;
   if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})\/?$/.exec(p)) && m === 'GET') {
-    return Q.linkByTok.get(mm[1]) ? page(res, 'student.html') : page(res, 'notfound.html');
+    const row = Q.linkByTok.get(mm[1]);
+    if (!row) return page(res, 'notfound.html');
+    res.setHeader('Set-Cookie', 'journal_files=' + fileCredential(mm[1]) + '; Path=/student-files/' +
+      row.student_id + '/; HttpOnly; SameSite=Lax' + (isHttps(req) ? '; Secure' : ''));
+    return page(res, 'student.html');
+  }
+  if ((mm = /^\/student-files\/([\w-]{1,64})\/([\w-]{6,64})$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
+    if (!mayReadStudentFile(req, mm[1], mm[2])) return send(res, 404, '', { 'Cache-Control': 'no-store' });
+    return serveFile(req, res, mm[2], url.searchParams.has('download'));
   }
   if ((mm = /^\/_blob\/([A-Za-z0-9_-]{6,64})$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
+    if (!isTeacher(req)) return send(res, 404, '', { 'Cache-Control': 'no-store' });
     return serveFile(req, res, mm[1], url.searchParams.has('download'));
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/(upload|submit|remove|check|reveal)$/.exec(p)) && m === 'POST') {
@@ -706,6 +814,15 @@ async function handle(req, res) {
   if (p.startsWith('/api/')) {
     if (!isTeacher(req)) return json(res, 401, { error: 'Нужно войти.' });
     if (m !== 'GET' && !String(req.headers['x-journal'] || '')) return json(res, 403, { error: 'Запрос отклонён.' });
+    if (p === '/api/logout-all' && m === 'POST') {
+      db.exec('DELETE FROM sessions');
+      res.setHeader('Set-Cookie','sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+      return json(res,200,{ok:true});
+    }
+    if (p === '/api/backup-status' && m === 'GET') {
+      try { return json(res,200,JSON.parse(fs.readFileSync(path.join(DATA_DIR,'backup-status.json'),'utf8'))); }
+      catch(e) { return json(res,200,{ok:null}); }
+    }
 
     if (p === '/api/student-cabinet') {
       if (m === 'GET') return json(res, 200, getDoc('settings', CABINET_SETTINGS) || {});
@@ -778,7 +895,7 @@ async function handle(req, res) {
     }
     if (p === '/api/import' && m === 'POST') {
       const buf = await readBody(req, 1024 * 1024 * 1024);
-      return json(res, 200, importArchive(buf));
+      return json(res, 200, importArchive(buf,url.searchParams.has('preview')?null:req.headers['x-import-confirm']));
     }
     return json(res, 404, { error: 'Не найдено.' });
   }
@@ -788,10 +905,10 @@ async function handle(req, res) {
 const server = http.createServer((req, res) => {
   handle(req, res).catch(err => {
     const status = err.status || 500;
-    if (status === 500) console.error(new Date().toISOString(), req.method, req.url, err);
+    if (status === 500) console.error(new Date().toISOString(), req.method, 'request failed', err.name, err.code || 'internal');
     if (!res.headersSent) json(res, status, { error: status === 413 ? 'Файл слишком большой.' : (err.status ? err.message : 'Ошибка на сервере.') });
     else res.end();
   });
 });
 server.requestTimeout = 15 * 60e3;
-server.listen(PORT, HOST, () => console.log(`Журнал запущен: http://${HOST}:${PORT}  (данные: ${DATA_DIR})`));
+server.listen(PORT, HOST, () => console.log(`Журнал запущен: http://${HOST}:${server.address().port}  (данные: ${DATA_DIR})`));

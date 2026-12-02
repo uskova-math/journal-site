@@ -563,9 +563,10 @@ function render(){
   if((S.mode==="catalog"||S.mode==="variants")&&ae&&ae.tagName==="INPUT"&&ae.type==="text"&&ae.closest&&ae.closest("#app"))return;
   var h='<header class="top"><div><h1>Журнал групп</h1><p class="sub">Посещаемость и домашние задания</p></div>';
   if(S.db&&S.canWrite&&S.loaded.g)h+='<div class="top-btns">'+(window.SITE?'<button class="btn ghost" data-action="hw-open">Проверка домашек'+hwBadge()+'</button><button class="btn ghost" data-action="vt-open">Варианты</button><button class="btn ghost" data-action="cat-open">Банк заданий</button><button class="btn ghost" data-action="cabinet-open">Объявления и оплата</button>':'')+(S.groups.length?'<button class="btn ghost" data-action="links">Ссылки учеников</button>':'')+'<button class="btn ghost" data-action="groups">Группы и ученики</button></div>';
-  h+='<div class="site-links"><button class="link" data-action="push-open">Уведомления</button><button class="link" data-action="import">Перенос данных</button><button class="link" data-action="logout">Выйти</button></div>';
+  h+='<div class="site-links"><button class="link" data-action="push-open">Уведомления</button><button class="link" data-action="import">Перенос данных</button><button class="link" data-action="logout">Выйти</button><button class="link" data-action="logout-all">Выйти на всех устройствах</button></div>';
   if(!window.SITE&&S.db&&S.loaded.l&&dl)h+='<div class="site-links"><button class="link" data-action="export">Экспорт для переезда</button></div>';
   h+='</header>';
+  if(S.backupWarning)h+='<div class="notice" role="status">'+esc(S.backupWarning)+'</div>';
   if(S.notice)h+='<div class="notice" role="status"><span>'+esc(S.notice)+'</span><button type="button" class="close-x" data-action="dismiss" aria-label="Закрыть уведомление" title="Закрыть уведомление">×</button></div>';
   if(S.fatal){$("#app").innerHTML=h+'<div class="panel empty">'+esc(S.fatal)+'</div>';return;}
   if(!(S.loaded.g&&S.loaded.l)){
@@ -624,8 +625,17 @@ function planFor(g,lsAll){
     var cnt=[0,0,0,0,0,0,0], from=addDays(today(),-60);
     lsAll.forEach(function(l){if(l.date>=from)cnt[wdOf(l.date)]++;});
     PL={gid:g.id,edits:{},adds:[],dels:{},days:cnt.map(function(c){return c>=2;}),from:"",to:"",msg:"",confirm:false,seq:0};
+    try{var saved=JSON.parse(sessionStorage.getItem("journal-plan-"+g.id));if(saved)Object.assign(PL,saved);}catch(e){}
   }
   return PL;
+}
+function storePlan(){
+  if(!PL)return;
+  var key="journal-plan-"+PL.gid;
+  try{
+    if(!planDirty()){sessionStorage.removeItem(key);return;}
+    sessionStorage.setItem(key,JSON.stringify({edits:PL.edits,adds:PL.adds,dels:PL.dels,seq:PL.seq}));
+  }catch(e){}
 }
 function planDirty(){return PL?Object.keys(PL.edits).length+PL.adds.length+Object.keys(PL.dels).length:0;}
 function planRows(lsAll){
@@ -649,7 +659,7 @@ function hasData(l){
   return Object.keys(m).some(function(k){var x=m[k]||{};return x.att||x.hw||typeof x.ok==="number";})||(l.files||[]).length||(l.board||[]).length||!!l.hw||!!l.video;
 }
 function renderPlan(g,lsAll){
-  planFor(g,lsAll);
+  planFor(g,lsAll); storePlan();
   var gen=genDates(lsAll), td=today();
   var h='<section class="panel plan-gen"><h2>Добавить занятия по расписанию</h2>'+
     '<div class="pg-row"><span class="flabel">Дни недели</span><div class="pg-days" role="group" aria-label="Дни недели">'+WD.map(function(d,i){
@@ -673,6 +683,7 @@ function renderPlan(g,lsAll){
   });
   h+='</tbody></table></div><div style="margin-top:10px"><button type="button" class="btn ghost" data-action="pl-add">+ Добавить занятие</button></div></section>';
   h+=planBar(lsAll);
+  if(PL.busy)h='<div inert>'+h+'</div>';
   return h;
 }
 function planBar(){
@@ -685,6 +696,7 @@ function planBar(){
 }
 function refreshPlanBar(){var b=$("#plan-bar");if(b)b.outerHTML=planBar();}
 function planInput(t){
+  if(!PL||PL.busy)return;
   var id=t.dataset.id, isNew=/^new-/.test(id), field=t.classList.contains("pd")?"date":"topic", v=t.value;
   if(field==="date"&&!v)return;
   if(isNew){PL.adds.forEach(function(a){if(a.id===id)a[field]=v;});}
@@ -695,34 +707,49 @@ function planInput(t){
   }
   if(field==="date"){var wd=t.parentNode.querySelector(".pwd");if(wd)wd.textContent=WD[wdOf(v)];}
   t.closest("tr").classList.toggle("ed",!isNew&&!!PL.edits[id]);
-  PL.confirm=false; refreshPlanBar();
+  PL.confirm=false; storePlan(); refreshPlanBar();
 }
-function planSave(){
-  var td=today(), g=curGroup();
-  Object.keys(PL.edits).forEach(function(id){
-    var l=findLesson(id), e=PL.edits[id]; if(!l||PL.dels[id])return;
-    var patch={}; if(e.date!=null)patch.date=e.date; if(e.topic!=null)patch.topic=e.topic.trim();
-    S.lessons[S.lessons.indexOf(l)]=Object.assign({},l,patch);
-    write("lessons/"+id,function(){return S.db.doc("lessons/"+id).update(patch);});
-  });
-  PL.adds.forEach(function(a,k){
-    var ref=S.db.collection("lessons").doc();
-    var data={groupId:g.id,date:a.date,topic:(a.topic||"").trim(),hw:"",noHw:a.date<td,count:null,files:[],board:[],video:"",marks:{},createdAt:Date.now()+k};
-    S.lessons.push(Object.assign({id:ref.id},data));
-    write(ref.path,function(){return ref.set(data);});
-  });
-  Object.keys(PL.dels).forEach(function(id){
-    var l=findLesson(id); if(!l)return;
-    S.lessons.splice(S.lessons.indexOf(l),1);
-    (l.files||[]).concat(l.board||[]).forEach(function(f){S.assets&&S.assets.delete(f.id).catch(function(){});});
-    write("lessons/"+id,function(){return S.db.doc("lessons/"+id).delete();});
-  });
-  var n=planDirty();
-  PL.edits={}; PL.adds=[]; PL.dels={}; PL.confirm=false; PL.msg="Сохранено изменений: "+n+".";
+async function planSave(){
+  if(!PL||PL.busy||!planDirty())return;
+  var plan=PL, group=curGroup(), jobs=[], saved=0;
+  plan.busy=true; plan.msg="Сохраняю изменения…";
   if(document.activeElement)document.activeElement.blur();
-  render();
+  function queue(id,send,accept){
+    jobs.push(write("lessons/"+id,send,function(ok){if(ok){accept();saved++;storePlan();}}));
+  }
+  Object.keys(plan.edits).forEach(function(id){
+    if(plan.dels[id])return;
+    var patch=Object.assign({},plan.edits[id]);
+    if(patch.topic!=null)patch.topic=patch.topic.trim();
+    queue(id,function(){return S.db.doc("lessons/"+id).update(patch);},function(){
+      var l=findLesson(id);if(l)Object.assign(l,patch);delete plan.edits[id];
+    });
+  });
+  plan.adds.slice().forEach(function(a){
+    if(!a.dbId)a.dbId=S.db.collection("lessons").doc().id;
+    var ref=S.db.doc("lessons/"+a.dbId);
+    var data={groupId:group.id,date:a.date,topic:(a.topic||"").trim(),hw:"",noHw:a.date<today(),
+      count:null,files:[],board:[],video:"",marks:{},createdAt:a.createdAt||(a.createdAt=Date.now())};
+    queue(a.dbId,function(){return ref.set(data);},function(){
+      if(!findLesson(a.dbId))S.lessons.push(Object.assign({id:a.dbId},data));
+      plan.adds=plan.adds.filter(function(item){return item!==a;});
+    });
+  });
+  Object.keys(plan.dels).forEach(function(id){
+    var l=findLesson(id);
+    queue(id,function(){return S.db.doc("lessons/"+id).delete();},function(){
+      S.lessons=S.lessons.filter(function(item){return item.id!==id;});
+      if(l&&S.assets)(l.files||[]).concat(l.board||[]).forEach(function(f){S.assets.delete(f.id).catch(function(){});});
+      delete plan.dels[id]; delete plan.edits[id];
+    });
+  });
+  storePlan(); render();
+  await Promise.all(jobs);
+  plan.busy=false; plan.confirm=false;
+  plan.msg=planDirty()?"Сохранено: "+saved+". Осталось изменений: "+planDirty()+". Проверьте связь и нажмите «Сохранить» ещё раз.":
+    "Сохранено изменений: "+saved+".";
+  storePlan();render();
 }
-
 function hasHwContent(l){return !l.noHw&&(!!String(l.hw||"").trim()||!!(l.files&&l.files.length));}
 function renderDebts(g,ls,futHw){
   var withHw=(futHw||[]).concat(ls.filter(function(l){return !l.noHw;}));
@@ -760,10 +787,12 @@ function renderFiles(files,lid,which){
 /* ---------- просмотр файла внутри журнала ---------- */
 var V=null, dl=null;
 function loadScript(src){return new Promise(function(res,rej){var s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
-var pdfReady=null;
+var PDF_BASE="/static/vendor/pdfjs-6.5.438/", pdfReady=null;
 function pdfLib(){
-  if(!pdfReady){var base="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
-    pdfReady=loadScript(base+"pdf.min.js").then(function(){return loadScript(base+"pdf.worker.min.js");}).then(function(){return window.pdfjsLib;});}
+  if(!pdfReady)pdfReady=import(PDF_BASE+"legacy/build/pdf.min.mjs").then(function(lib){
+    lib.GlobalWorkerOptions.workerSrc=PDF_BASE+"legacy/build/pdf.worker.min.mjs";
+    return lib;
+  }).catch(function(e){pdfReady=null;throw e;});
   return pdfReady;
 }
 function getBlob(f){return fetch(fileUrl(f),{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.blob();});}
@@ -1116,9 +1145,11 @@ function renderViewer(){
     img.src=fileUrl(f);
   } else if(/pdf/.test(t)||/\.pdf$/i.test(f.name)){
     Promise.all([pdfLib(),getBlob(f).then(function(b){return b.arrayBuffer();})]).then(function(r){
-      return r[0].getDocument({data:new Uint8Array(r[1])}).promise;
+      return r[0].getDocument({data:new Uint8Array(r[1]),isEvalSupported:false,
+        wasmUrl:PDF_BASE+"wasm/",iccUrl:PDF_BASE+"iccs/",standardFontDataUrl:PDF_BASE+"standard_fonts/",
+        cMapUrl:PDF_BASE+"cmaps/",cMapPacked:true}).promise;
     }).then(function(pdf){
-      if(V!==my)return; body.innerHTML="";
+      if(V!==my)return pdf.destroy(); body.innerHTML="";
       var w=Math.min(body.clientWidth||800,1000), chain=Promise.resolve();
       for(var p=1;p<=pdf.numPages;p++)(function(p){chain=chain.then(function(){
         if(V!==my)return;
@@ -1129,7 +1160,7 @@ function renderViewer(){
           body.appendChild(c);
           return page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
         });});})(p);
-      return chain;
+      return chain.finally(function(){return pdf.destroy();});
     }).catch(function(){if(V===my)body.innerHTML='<p class="err">PDF не удалось показать здесь.'+(dl?' Нажмите «Скачать», чтобы открыть его на устройстве.':'')+'</p>';});
   } else {
     getBlob(f).then(function(b){return b.text();}).then(function(txt){
@@ -1863,6 +1894,10 @@ document.addEventListener("click",function(e){
     case "push-off": pushOff(); break;
     case "push-test": pushTest(); break;
     case "im-go": doImport(); break;
+    case "logout-all":
+      if(window.confirm("Завершить все сеансы преподавателя, включая этот?"))
+        window.SITE.api("POST","/api/logout-all",{}).then(function(){location.href="/login";},function(e){S.notice=e.message;render();});
+      break;
     case "logout": fetch("/logout",{method:"POST",credentials:"same-origin"}).finally(function(){location.href="/login";}); break;
     case "export": openExport(); break;
     case "ex-go": doExport(); break;
@@ -2218,16 +2253,27 @@ function openImport(){
     '<p class="confirm" style="display:block">Все группы, занятия и отметки на этом сайте будут заменены данными из архива. Ссылки учеников сохранятся.</p>'+
     '<input type="file" id="im-file" accept=".zip,application/zip">'+
     '<p class="hint" id="im-status"></p>'+
-    '<div class="m-actions"><span class="spacer"></span><button class="btn ghost" data-action="m-close">Отмена</button><button class="btn" id="im-go" data-action="im-go">Загрузить</button></div></div></div>';
+    '<div class="m-actions"><span class="spacer"></span><button class="btn ghost" data-action="m-close">Отмена</button><button class="btn" id="im-go" data-action="im-go">Проверить архив</button></div></div></div>';
 }
 function doImport(){
-  var f=$("#im-file").files[0], st=$("#im-status"), go=$("#im-go");
+  var f=$("#im-file").files[0], st=$("#im-status"), go=$("#im-go"), modal=M;
   if(!f){st.textContent="Сначала выберите архив.";return;}
-  M.busy=true; go.disabled=true; st.textContent="Загружаю архив ("+Math.round(f.size/1048576)+" МБ). Это может занять несколько минут, не закрывайте страницу…";
-  fetch("/api/import",{method:"POST",credentials:"same-origin",headers:{"X-Journal":"1","Content-Type":"application/zip"},body:f})
+  if(modal.busy)return;
+  var confirm=modal.file===f&&modal.receipt;
+  modal.busy=true; go.disabled=true; $("#im-file").disabled=true;
+  st.textContent=confirm?"Сохраняю резервную копию и переношу записи…":"Проверяю архив…";
+  var headers={"X-Journal":"1","Content-Type":"application/zip"};
+  if(confirm)headers["X-Import-Confirm"]=confirm;
+  fetch(confirm?"/api/import":"/api/import?preview",{method:"POST",credentials:"same-origin",headers:headers,body:f})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||("Ошибка "+r.status));return j;});})
-    .then(function(j){st.textContent="Готово: групп "+j.groups+", занятий "+j.lessons+", файлов "+j.files+". Обновляю страницу…";setTimeout(function(){location.reload();},1500);})
-    .catch(function(e){M.busy=false;go.disabled=false;st.textContent="Не получилось: "+e.message;});
+    .then(function(j){
+      if(M!==modal)return;
+      if(confirm){st.textContent="Перенос завершён. Обновляю журнал…";location.reload();return;}
+      modal.file=f; modal.receipt=j.receipt; go.textContent="Подтвердить замену";
+      st.textContent="Сейчас в журнале групп: "+j.previousGroups+", занятий: "+j.previousLessons+
+        ". После замены будет групп: "+j.groups+", занятий: "+j.lessons+", вложений из архива: "+j.files+".";
+    }).catch(function(e){if(M===modal){modal.receipt=null;go.textContent="Проверить архив";st.textContent=e.message;}})
+    .finally(function(){if(M===modal){modal.busy=false;go.disabled=false;$("#im-file").disabled=false;}});
 }
 
 window.addEventListener("beforeunload",function(e){if(planDirty()||Object.keys(pendingLessonMarks).length||(M&&M.kind==="cabinet"&&Object.keys(M.patch).length)){e.preventDefault();e.returnValue="";}});
@@ -2662,6 +2708,17 @@ function init(){
     S.fatal="Журнал работает только на странице claude.ai, где он опубликован."; render(); return;
   }
   var timer=setTimeout(function(){if(!(S.loaded.g&&S.loaded.l)){S.stale=true;render();}},10000);
+  if(window.SITE){
+    function refreshBackupStatus(){
+      window.SITE.api("GET","/api/backup-status").then(function(s){
+        var warning=s.ok===false?"Не удалось создать полную резервную копию. Проверьте хранилище и службу резервного копирования.":
+          s.ok===true&&Date.now()-s.at>48*3600000?"Последняя полная резервная копия старше двух суток.":
+          s.ok==null?"Первая полная резервная копия пока не подтверждена.":"";
+        if(S.backupWarning!==warning){S.backupWarning=warning;render();}
+      }).catch(function(){});
+    }
+    refreshBackupStatus(); setInterval(refreshBackupStatus,300000);
+  }
   claude.use("db").then(function(db){
     if(!db){clearTimeout(timer);S.fatal="Не удалось открыть данные журнала. Войдите в claude.ai и откройте страницу снова.";render();return;}
     S.db=db;
