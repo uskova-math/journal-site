@@ -170,7 +170,7 @@ function cookies(req) {
 function isHttps(req) { return req.headers['x-forwarded-proto'] === 'https'; }
 function token(n) { return crypto.randomBytes(n).toString('base64url'); }
 
-const MIME_BY_EXT = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const MIME_BY_EXT = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 function sendStatic(res, file, extraHeaders) {
   fs.readFile(file, (err, buf) => {
     if (err) return send(res, 404, 'Не найдено', { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -745,6 +745,12 @@ async function handle(req, res) {
     db.prepare('SELECT id FROM docs LIMIT 1').get();
     return send(res, 200, 'ok', { 'Content-Type': 'text/plain', 'Cache-Control':'no-store' });
   }
+  if (p === '/static/ege-catalog/index.html' && (m === 'GET' || m === 'HEAD')) {
+    return sendStatic(res, path.join(PUBLIC, 'practice-ege.html'), {
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'",
+    });
+  }
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
     const f = path.normalize(path.join(PUBLIC, p));
     if (!f.startsWith(path.join(PUBLIC, 'static'))) return send(res, 404, '');
@@ -752,7 +758,7 @@ async function handle(req, res) {
   }
   if (p === '/sw.js' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'sw.js'), { 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' });
   if (p === '/manifest.webmanifest' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'manifest.webmanifest'));
-  if (p === '/' && m === 'GET') return redirect(res, isTeacher(req) ? '/t/' : '/login');
+  if (p === '/' && (m === 'GET' || m === 'HEAD')) return page(res, 'landing.html');
   if (p === '/login' && m === 'GET') return isTeacher(req) ? redirect(res, '/t/') : page(res, 'login.html');
   if (p === '/login' && m === 'POST') {
     if (tooManyAttempts(ip)) return json(res, 429, { error: 'Слишком много попыток. Подождите 15 минут.' });

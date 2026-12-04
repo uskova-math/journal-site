@@ -36,6 +36,27 @@ function storedZip(entries) {
 test('TOTP accepts the standard reference vector',()=>{
   assert.equal(matchingStep('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59000),1);
 });
+test('public landing, catalog and protected journal are reachable', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-public-'));
+  const app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const landing = await app.request('/');
+  assert.equal(landing.status, 200);
+  const html = await landing.text();
+  assert.match(html, /href="\/login">Вход для преподавателя/u);
+  assert.match(html, /href="\/static\/ege-catalog\/index\.html">ЕГЭ профиль/u);
+  const catalog = await app.request('/static/ege-catalog/index.html');
+  assert.equal(catalog.status, 200);
+  assert.match(catalog.headers.get('content-security-policy'), /script-src 'self'/);
+  assert.match(await catalog.text(), /value="fipi" selected/);
+  const assetDir = path.join(root, 'public/static/ege-catalog/assets');
+  const gif = fs.readdirSync(assetDir).find(name => name.endsWith('.gif'));
+  const image = await app.request('/static/ege-catalog/assets/' + gif);
+  assert.equal(image.headers.get('content-type'), 'image/gif');
+  const journal = await app.request('/t/', {redirect:'manual'});
+  assert.equal(journal.status, 302);
+  assert.equal(journal.headers.get('location'), '/login');
+});
 test('release can log in, submit, restore files and safely import a teacher export',async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'journal-release-'));
   const dir=path.join(temp,'live'), password=crypto.randomUUID();

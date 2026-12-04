@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/static/ege-catalog/">
+  <title>Профильная математика · Банк заданий HelenMath</title>
+  <link rel="icon" type="image/png" href="/static/helenmath/HelenMath-icon.png">
+  <link rel="stylesheet" href="catalog.css">
+  <script defer src="fipi-data.js"></script>
+  <script defer src="catalog.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <p><a id="practice-home" href="/"><span class="wordmark">Helen<span>Math</span></span></a> · ЕГЭ · <a id="source" href="https://ege.fipi.ru/bank/index.php?proj=AC437B34557F88EA4115D2F374B0A07B">Открытый банк ФИПИ</a></p>
+    <h1>Профильная математика</h1>
+    <p id="summary"></p>
+  </header>
+  <div class="modes" role="group" aria-label="Режим работы">
+    <button id="browse" type="button" aria-pressed="true">Каталог</button>
+    <button id="train" type="button" aria-pressed="false">Тренировка</button>
+  </div>
+  <div class="filters">
+    <label>Источник<select id="bank"><option value="all" disabled hidden>ФИПИ и продвинутые</option><option value="fipi" selected>Только ФИПИ</option><option value="advanced" disabled hidden>Только продвинутые</option></select></label>
+    <label>Номер задания ЕГЭ<select id="exam"><option value="">Все номера</option></select></label>
+    <label class="wide">Тип задачи<select id="prototype"><option value="">Все типы</option></select></label>
+    <details class="more"><summary>Поиск по коду и дополнительные фильтры</summary>
+      <div class="extra-fields">
+        <label>Код задания<input id="query" type="search" placeholder="Например, 40B442" autocomplete="off"></label>
+        <label>Раздел КЭС<select id="section"><option value="">Все разделы</option></select></label>
+        <label>Тема КЭС<select id="topic"></select></label>
+        <label>Тип ответа<select id="kind"><option value="">Любой тип ответа</option></select></label>
+      </div>
+    </details>
+  </div>
+  <form id="setup" class="training" hidden>
+    <label>Как собрать тренировку<select id="strategy">
+      <option value="sample">Случайные задания</option>
+      <option value="prototype">По одному каждого типа</option>
+      <option value="exam">По одному каждого номера ЕГЭ</option>
+    </select></label>
+    <label id="amountField">Сколько заданий<input id="amount" type="number" value="5" min="1" step="1" required></label>
+    <button class="primary" id="draw" type="submit">Собрать тренировку</button>
+  </form>
+  <div class="toolbar">
+    <strong id="count" aria-live="polite"></strong>
+    <label class="view-choice" id="compactChoice"><input id="one" type="checkbox"> Свернуть похожие задачи</label>
+    <div class="actions">
+      <button id="clear" type="button" disabled>Снять отметки</button>
+      <button id="print" class="primary" type="button" disabled>Печать подборки (0)</button>
+      <button id="printDraw" type="button" hidden>Печать тренировки</button>
+    </div>
+  </div>
+  <section id="list" aria-label="Задания"></section>
+  <nav aria-label="Страницы каталога"><button id="prev" type="button">← Назад</button><span id="position"></span><button id="next" type="button">Далее →</button></nav>
+</main>
+<section id="printArea" aria-label="Подборка для печати"></section>
+</body>
+</html>
