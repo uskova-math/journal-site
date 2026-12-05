@@ -159,8 +159,8 @@ function readBody(req, limit) {
     req.on('error', reject);
   });
 }
-async function readJson(req) {
-  const b = await readBody(req, 2 * 1024 * 1024);
+async function readJson(req, limit = 2 * 1024 * 1024) {
+  const b = await readBody(req, limit);
   try { return JSON.parse(b.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('bad_json'), { status: 400 }); }
 }
 function cookies(req) {
@@ -297,6 +297,24 @@ function sameAnswer(given, key) {
     const a = Number(g), b = Number(n);
     return g !== '' && n !== '' && !isNaN(a) && !isNaN(b) && Math.abs(a - b) < 1e-9;
   });
+}
+function isShortFipiKey(key) {
+  if (typeof key !== 'string' || !key.startsWith('fipi:')) return false;
+  return practiceFipiIndex().byGuid.get(key.slice(5).toLowerCase())?.answer_type === 'Краткий ответ';
+}
+async function publicFipiPractice(req, res) {
+  if (req.method === 'GET') {
+    const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
+    return json(res, 200, {keys:Object.keys(answers).filter(isShortFipiKey), solved:[]});
+  }
+  const {key, answer} = (await readJson(req, 4096)) || {};
+  const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
+  if (!isShortFipiKey(key) || !Object.hasOwn(answers, key) ||
+      typeof answer !== 'string' || !answer.trim() || answer.length > 120) {
+    return json(res, 400, {error:'Проверьте задание и формат ответа.'});
+  }
+  const correct = sameAnswer(answer, answers[key]);
+  return json(res, 200, {correct, solved:correct});
 }
 async function practiceProgress(req, res, tok) {
   const body = req.method === 'POST' ? await readJson(req) : null;
@@ -878,6 +896,7 @@ async function handle(req, res) {
     return send(res, 200, 'ok', { 'Content-Type': 'text/plain', 'Cache-Control':'no-store' });
   }
   if (p === PRACTICE_PATH && (m === 'GET' || m === 'HEAD')) return practicePage(res);
+  if (p === '/api/fipi-practice' && (m === 'GET' || m === 'POST')) return publicFipiPractice(req, res);
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
     const f = path.normalize(path.join(PUBLIC, p));
     if (!f.startsWith(path.join(PUBLIC, 'static'))) return send(res, 404, '');

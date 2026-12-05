@@ -1,7 +1,10 @@
 (() => {
   const student = /^\/s\/([\w-]{10,64})\/practice\/?$/.exec(location.pathname);
   const teacher = location.pathname === "/t/practice";
-  if (!student && !teacher) return;
+  if (!student && !teacher) {
+    loadProgress("/api/fipi-practice", false);
+    return;
+  }
 
   const cabinet = student ? "/s/" + student[1] : "/t/";
   const api = student ? "/api/s/" + student[1] : "/api/practice-bank";
@@ -46,26 +49,24 @@
       status.textContent = "Не удалось загрузить продвинутые задания. Задания ФИПИ доступны.";
     });
 
-  if (teacher) return;
-  const progressUrl = api + "/practice-progress";
-  fetch(progressUrl, {credentials:"omit"})
-    .then(response => {
-      if (!response.ok) throw new Error("Прогресс недоступен.");
-      return response.json();
-    })
-    .then(progress => {
-      window.HelenMathCatalog.setPracticeProgress(progress, async (key, answer) => {
-        const response = await fetch(progressUrl, {
+  if (student) loadProgress(api + "/practice-progress", true);
+
+  async function loadProgress(url, savesProgress) {
+    try {
+      const response = await fetch(url, {credentials:"omit"});
+      if (!response.ok) throw new Error("Автопроверка недоступна.");
+      window.HelenMathCatalog.setPracticeProgress(await response.json(), async (key, answer) => {
+        const check = await fetch(url, {
           method:"POST", credentials:"omit", headers:{"Content-Type":"application/json"},
           body:JSON.stringify({key, answer}),
         });
-        if (!response.ok) throw new Error("Проверка недоступна.");
-        return response.json();
-      });
-    })
-    .catch(() => {
+        if (!check.ok) throw new Error("Проверка недоступна.");
+        return check.json();
+      }, savesProgress);
+    } catch {
       const message = document.getElementById("practice-preview-note");
       message.textContent = "Автопроверка временно недоступна.";
       message.hidden = false;
-    });
+    }
+  }
 })();

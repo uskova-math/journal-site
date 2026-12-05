@@ -122,6 +122,18 @@ test('variant retries keep earlier results and the first score; bank files stay 
     const check = await (await sendJson(progressUrl,{key:fipiKey,answer})).json();
     assert.equal(check.correct,correct);
   }
+  const publicUrl='/api/fipi-practice';
+  const publicProgress = await (await app.request(publicUrl)).json();
+  assert.deepEqual(Object.keys(publicProgress).sort(), ['keys','solved']);
+  assert.ok(publicProgress.keys.includes(fipiKey));
+  assert.ok(!publicProgress.keys.includes(key));
+  for (const [answer, correct] of [['-1.24',false],['-1,25',true],['−1.25',true]]) {
+    const response = await sendJson(publicUrl,{key:fipiKey,answer});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {correct, solved:correct});
+  }
+  assert.equal((await sendJson(publicUrl,{key,answer:'28'})).status, 400);
+  assert.deepEqual(await (await app.request(publicUrl)).json(), publicProgress);
   const savedProgress=await (await app.request(progressUrl)).json();
   assert.ok(savedProgress.solved.includes(fipiKey));
   assert.equal(Object.hasOwn(savedProgress,'answers'),false);
