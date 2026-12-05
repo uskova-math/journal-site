@@ -18,11 +18,14 @@ const { readZip, invalid } = require('./archive');
 const { DatabaseSync } = require('node:sqlite');
 const push = require('./push');
 const { writeJson, createBackup } = require('./backup');
+const { readAdvancedCollection } = require('./advanced-collection');
 const totp = require('./totp');
+const variantProgress = require('../public/static/variant-progress');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const PRACTICE_BANK = 'practice-bank';
 const FILES_DIR = path.join(DATA_DIR, 'files');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 const PORT = Number(process.env.PORT ?? 3000);
@@ -170,7 +173,7 @@ function cookies(req) {
 function isHttps(req) { return req.headers['x-forwarded-proto'] === 'https'; }
 function token(n) { return crypto.randomBytes(n).toString('base64url'); }
 
-const MIME_BY_EXT = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const MIME_BY_EXT = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 function sendStatic(res, file, extraHeaders) {
   fs.readFile(file, (err, buf) => {
     if (err) return send(res, 404, 'Не найдено', { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -178,6 +181,13 @@ function sendStatic(res, file, extraHeaders) {
   });
 }
 function page(res, name) { sendStatic(res, path.join(PUBLIC, name), { 'Cache-Control': 'no-store' }); }
+const PRACTICE_PATH = '/static/ege-catalog/index.html';
+function practicePage(res) {
+  sendStatic(res, path.join(PUBLIC, 'practice-ege.html'), {
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'",
+  });
+}
 
 /* ---------- вход учителя ---------- */
 const SESSION_DAYS = 180;
@@ -288,20 +298,41 @@ function sameAnswer(given, key) {
     return g !== '' && n !== '' && !isNaN(a) && !isNaN(b) && Math.abs(a - b) < 1e-9;
   });
 }
+async function practiceProgress(req, res, tok) {
+  const body = req.method === 'POST' ? await readJson(req) : null;
+  const link = Q.linkByTok.get(tok);
+  if (!link) return json(res, 404, {error:'Ссылка не найдена.'});
+  const sid = link.student_id;
+  const gids = new Set(groupsForStudent(sid).map(group => group.id));
+  if (!gids.size) return json(res, 404, {error:'Доступ к кабинету закрыт.'});
+  const advanced = usesAdvancedCollection(catalogsForGroups(gids));
+  const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
+  const availableAdvanced = advanced ? new Set(advancedCollection().rows.map(task => 'advanced:' + task.id)) : new Set();
+  const keys = Object.keys(answers).filter(id => id.startsWith('fipi:') || availableAdvanced.has(id));
+  const progress = getDoc('practice', sid) || {};
+  if (req.method === 'GET') return json(res, 200, {
+    keys, solved:keys.filter(id => Boolean(progress[id]?.solvedAt)),
+  });
+  if (!keys.includes(body?.key) || typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 120) {
+    return json(res, 400, {error:'Проверьте задание и формат ответа.'});
+  }
+  const previous = progress[body.key] || {};
+  const correct = sameAnswer(body.answer, answers[body.key]);
+  const solvedAt = previous.solvedAt || (correct ? Date.now() : null);
+  progress[body.key] = {attempts:(previous.attempts || 0) + 1, lastCorrect:correct, solvedAt};
+  putDoc('practice', sid, progress);
+  return json(res, 200, {correct, solved:Boolean(solvedAt)});
+}
 function variantFor(vid, gids) {
   const v = ID_RE.test(vid) ? getDoc('variants', vid) : null;
   if (!v || !(v.groups || []).some(id => gids.has(id))) return null;
   return v;
 }
 function attemptsPublic(a, v) {
-  if (!a || !a.attempts || !a.attempts.length) return null;
-  const n = (v.part1 || []).length;
-  const scores = a.attempts.map(x => (x.correct || []).length);
+  const progress = variantProgress.summarize(a, v.part1 || []);
+  if (!progress) return null;
   const last = a.attempts[a.attempts.length - 1];
-  const wrong = {};
-  a.attempts.forEach(x => Object.keys(x.answers || {}).forEach(k => { if (!(x.correct || []).includes(k)) wrong[k] = (wrong[k] || 0) + 1; }));
-  return { count: a.attempts.length, first: scores[0], best: Math.max.apply(null, scores), total: n,
-    last: { at: last.at, answers: last.answers || {}, correct: last.correct || [] }, wrong, revealed: a.revealed || {} };
+  return {...progress, last:{at:last.at, answers:last.answers || {}, correct:last.correct || []}, revealed:a.revealed || {}};
 }
 // Сборник варианта: явное поле set или год из source («… ЕГЭпроф 2025» → «ЕГЭ 2025»)
 function variantSet(v) {
@@ -442,7 +473,7 @@ async function studentApi(req, res, tok, action) {
       const before = doc.attempts.length ? attemptsPublic(doc, v) : null;
       att = { at: Date.now(), answers, correct, clientId };
       doc.attempts.push(att);
-      if (doc.attempts.length > 200) doc.attempts = doc.attempts.slice(-200);
+      if (doc.attempts.length > 200) doc.previousAttempts = variantProgress.append(doc.previousAttempts, doc.attempts.shift());
       doc.updated = att.at;
       putDoc('attempts', aid, doc);
       const now = attemptsPublic(doc, v);
@@ -518,11 +549,74 @@ async function studentApi(req, res, tok, action) {
   }
   return json(res, 404, { error: 'Не найдено.' });
 }
+function groupsForStudent(sid) {
+  return allDocs('groups').filter(g => (g.data.students || []).some(s => s.id === sid));
+}
+function catalogsForGroups(gids) {
+  return allDocs('catalogs')
+    .filter(c => (c.data.groups || []).some(id => gids.has(id)))
+    .sort((a, b) => (a.data.order || 0) - (b.data.order || 0));
+}
+function usesAdvancedCollection(catalogs) {
+  return catalogs.some(c => c.data.advancedCollection === true);
+}
+const EMPTY_ADVANCED = {rows:[], readImage:() => null};
+let bankCache = {id:null, collection:EMPTY_ADVANCED}, fipiCodes;
+function advancedCollection() {
+  const id = getDoc('settings', PRACTICE_BANK)?.archiveId;
+  if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return EMPTY_ADVANCED;
+  if (bankCache.id !== id) {
+    try { bankCache = {id, collection:readAdvancedCollection(fs.readFileSync(path.join(FILES_DIR, id)))}; }
+    catch { return EMPTY_ADVANCED; }
+  }
+  return bankCache.collection;
+}
+function practiceRows(prefix) {
+  return advancedCollection().rows.map(row => ({...row, images:row.images.map(({name, ...image}) => ({
+    ...image, src:prefix + name,
+  }))}));
+}
+function practiceBankSummary() {
+  return {tasks:advancedCollection().rows.length, answers:Object.keys(getDoc('settings', PRACTICE_BANK)?.answers || {}).length};
+}
+function putPracticeArchive(bytes) {
+  const collection = readAdvancedCollection(bytes);
+  const current = getDoc('settings', PRACTICE_BANK) || {};
+  const archive = storeFile(bytes, 'HelenMath-advanced.zip', 'application/zip');
+  try { putDoc('settings', PRACTICE_BANK, {...current, archiveId:archive.id}); }
+  catch (error) { dropFile(archive.id); throw error; }
+  bankCache = {id:archive.id, collection};
+  if (current.archiveId && Q.fileGet.get(current.archiveId)?.name === 'HelenMath-advanced.zip') dropFile(current.archiveId);
+  return practiceBankSummary();
+}
+function putPracticeAnswers(text) {
+  if (!fipiCodes) {
+    const js = fs.readFileSync(path.join(PUBLIC, 'static/ege-catalog/fipi-data.js'), 'utf8');
+    const data = JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1));
+    fipiCodes = new Map(data.tasks.map(row => [row.id.toUpperCase(), 'fipi:' + row.guid]));
+  }
+  const advanced = new Map(advancedCollection().rows.map(row => [row.id.toUpperCase(), 'advanced:' + row.id]));
+  const pending = Object.create(null);
+  for (const [index, line] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
+    if (!line.trim() || /^\s*(?:код|code)\s*;/i.test(line)) continue;
+    const separator = line.indexOf(';');
+    const code = line.slice(0, separator).trim().toUpperCase();
+    const answer = line.slice(separator + 1).trim();
+    const key = fipiCodes.get(code) || advanced.get(code);
+    if (separator < 1 || !key || !answer || answer.length > 150) throw invalid('Строка ' + (index + 1) + ': проверьте код задачи и ответ.');
+    if (Object.hasOwn(pending, key) && pending[key] !== answer) throw invalid('Строка ' + (index + 1) + ': для этого кода уже указан другой ответ.');
+    pending[key] = answer;
+  }
+  if (!Object.keys(pending).length) throw invalid('Добавьте строки в формате код;ответ.');
+  const current = getDoc('settings', PRACTICE_BANK) || {};
+  putDoc('settings', PRACTICE_BANK, {...current, answers:{...current.answers, ...pending}});
+  return practiceBankSummary();
+}
 function studentPayload(tok) {
   const row = Q.linkByTok.get(tok);
   if (!row) return null;
   const sid = row.student_id;
-  const groups = allDocs('groups').filter(g => (g.data.students || []).some(s => s.id === sid));
+  const groups = groupsForStudent(sid);
   if (!groups.length) return null;
   const me = groups[0].data.students.find(s => s.id === sid);
   const cabinet = getDoc('settings', CABINET_SETTINGS) || {};
@@ -569,11 +663,8 @@ function studentPayload(tok) {
       .filter(v => (v.data.groups || []).some(id => gids.has(id)))
       .map(v => publicVariant(v.id, v.data, sid, gids))
       .sort((a, b) => b.set.localeCompare(a.set, 'ru', { numeric: true }) || a.title.localeCompare(b.title, 'ru', { numeric: true }) || a.order - b.order),
-    catalogs: allDocs('catalogs')
-      .filter(c => (c.data.groups || []).some(id => gids.has(id)))
-      .sort((a, b) => (a.data.order || 0) - (b.data.order || 0))
-      .map(c => ({ id: c.id, name: c.data.name || 'Задания', tasks: (c.data.tasks || []).map(t => ({
-        n: String(t.n || ''), title: t.title || '', materials: t.materials || [], practice: t.practice || [], full: Array.isArray(t.full) ? t.full : [] })) })),
+    catalogs: catalogsForGroups(gids).map(c => ({ id: c.id, name: c.data.name || 'Задания', tasks: (c.data.tasks || []).map(t => ({
+      n: String(t.n || ''), title: t.title || '', materials: t.materials || [], practice: t.practice || [], full: Array.isArray(t.full) ? t.full : [] })) })),
     lessons, groupAvg: avg, groupAvgByMonth: avgByMonth, scales: publicScales(),
   };
 }
@@ -608,10 +699,15 @@ function visibleFiles(payload) {
 const fileGrants = new Map();
 const changeCount = db.prepare('SELECT total_changes() AS n');
 let grantVersion = -1;
-function mayReadStudentFile(req, sid, fid) {
+function studentFileToken(req, sid) {
   const current = linkFor(sid), proof = cookies(req).journal_files || '';
   if (!current || !/^[0-9a-f]{64}$/.test(proof) ||
-      !crypto.timingSafeEqual(Buffer.from(proof), Buffer.from(fileCredential(current)))) return false;
+      !crypto.timingSafeEqual(Buffer.from(proof), Buffer.from(fileCredential(current)))) return null;
+  return current;
+}
+function mayReadStudentFile(req, sid, fid) {
+  const current = studentFileToken(req, sid);
+  if (!current) return false;
   const version = changeCount.get().n;
   if (version !== grantVersion) { fileGrants.clear(); grantVersion = version; }
   if (!fileGrants.has(sid)) {
@@ -739,18 +835,14 @@ function importVariants(buf) {
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname, m = req.method;
+  let mm;
   const ip = req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress;
 
   if (p === '/healthz') {
     db.prepare('SELECT id FROM docs LIMIT 1').get();
     return send(res, 200, 'ok', { 'Content-Type': 'text/plain', 'Cache-Control':'no-store' });
   }
-  if (p === '/static/ege-catalog/index.html' && (m === 'GET' || m === 'HEAD')) {
-    return sendStatic(res, path.join(PUBLIC, 'practice-ege.html'), {
-      'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'",
-    });
-  }
+  if (p === PRACTICE_PATH && (m === 'GET' || m === 'HEAD')) return practicePage(res);
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
     const f = path.normalize(path.join(PUBLIC, p));
     if (!f.startsWith(path.join(PUBLIC, 'static'))) return send(res, 404, '');
@@ -758,7 +850,7 @@ async function handle(req, res) {
   }
   if (p === '/sw.js' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'sw.js'), { 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' });
   if (p === '/manifest.webmanifest' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'manifest.webmanifest'));
-  if (p === '/' && (m === 'GET' || m === 'HEAD')) return page(res, 'landing.html');
+  if (p === '/' && m === 'GET') return page(res, 'landing.html');
   if (p === '/login' && m === 'GET') return isTeacher(req) ? redirect(res, '/t/') : page(res, 'login.html');
   if (p === '/login' && m === 'POST') {
     if (tooManyAttempts(ip)) return json(res, 429, { error: 'Слишком много попыток. Подождите 15 минут.' });
@@ -788,14 +880,31 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if ((p === '/t' || p === '/t/') && m === 'GET') return isTeacher(req) ? page(res, 'teacher.html') : redirect(res, '/login');
+  if (p === '/t/practice' && m === 'GET') return isTeacher(req) ? practicePage(res) : redirect(res, '/login');
+  if ((mm = /^\/t\/practice-media\/(\d{2}-\d{3}-(?:a|dz)\.webp)$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
+    const image = isTeacher(req) && advancedCollection().readImage(mm[1]);
+    if (!image) return send(res, 404, '', {'Cache-Control':'no-store'});
+    return send(res, 200, image, {'Content-Type':'image/webp', 'Cache-Control':'private, no-store'});
+  }
 
-  let mm;
-  if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})\/?$/.exec(p)) && m === 'GET') {
+  if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})(\/practice)?\/?$/.exec(p)) && m === 'GET') {
     const row = Q.linkByTok.get(mm[1]);
     if (!row) return page(res, 'notfound.html');
+    if (mm[2] && !groupsForStudent(row.student_id).length) return page(res, 'notfound.html');
     res.setHeader('Set-Cookie', 'journal_files=' + fileCredential(mm[1]) + '; Path=/student-files/' +
       row.student_id + '/; HttpOnly; SameSite=Lax' + (isHttps(req) ? '; Secure' : ''));
-    return page(res, 'student.html');
+    return mm[2] ? practicePage(res) : page(res, 'student.html');
+  }
+  if ((mm = /^\/student-files\/([\w-]{1,64})\/advanced\/(\d{2}-\d{3}-(?:a|dz)\.webp)$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
+    const sid = mm[1];
+    if (studentFileToken(req, sid)) {
+      const gids = new Set(groupsForStudent(sid).map(g => g.id));
+      if (usesAdvancedCollection(catalogsForGroups(gids))) {
+        const image = advancedCollection().readImage(mm[2]);
+        if (image) return send(res, 200, image, {'Content-Type':'image/webp', 'Cache-Control':'private, no-store'});
+      }
+    }
+    return send(res, 404, '', {'Cache-Control': 'no-store'});
   }
   if ((mm = /^\/student-files\/([\w-]{1,64})\/([\w-]{6,64})$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
     if (!mayReadStudentFile(req, mm[1], mm[2])) return send(res, 404, '', { 'Cache-Control': 'no-store' });
@@ -807,6 +916,18 @@ async function handle(req, res) {
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/(upload|submit|remove|check|reveal)$/.exec(p)) && m === 'POST') {
     return studentApi(req, res, mm[1], mm[2]);
+  }
+  if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice-progress$/.exec(p)) && (m === 'GET' || m === 'POST')) {
+    return practiceProgress(req, res, mm[1]);
+  }
+  if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice$/.exec(p)) && m === 'GET') {
+    const row = Q.linkByTok.get(mm[1]);
+    if (!row) return json(res, 404, { error: 'Ссылка не найдена.' });
+    const gids = new Set(groupsForStudent(row.student_id).map(g => g.id));
+    if (!gids.size) return json(res, 404, { error: 'Доступ к кабинету закрыт.' });
+    const catalogs = catalogsForGroups(gids);
+    return json(res, 200, usesAdvancedCollection(catalogs) ?
+      practiceRows('/student-files/' + row.student_id + '/advanced/') : []);
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})$/.exec(p)) && m === 'GET') {
     const data = studentPayload(mm[1]);
@@ -820,6 +941,16 @@ async function handle(req, res) {
   if (p.startsWith('/api/')) {
     if (!isTeacher(req)) return json(res, 401, { error: 'Нужно войти.' });
     if (m !== 'GET' && !String(req.headers['x-journal'] || '')) return json(res, 403, { error: 'Запрос отклонён.' });
+    if (p === '/api/practice-bank' && m === 'GET') return json(res, 200, practiceBankSummary());
+    if (p === '/api/practice-bank/tasks' && m === 'GET') return json(res, 200, practiceRows('/t/practice-media/'));
+    if (p === '/api/practice-bank/archive' && m === 'POST') {
+      return json(res, 200, putPracticeArchive(await readBody(req, 25 * 1024 * 1024)));
+    }
+    if (p === '/api/practice-bank/answers' && m === 'POST') {
+      const body = await readJson(req);
+      if (typeof body?.text !== 'string') return json(res, 400, {error:'Нужен список ответов.'});
+      return json(res, 200, putPracticeAnswers(body.text));
+    }
     if (p === '/api/logout-all' && m === 'POST') {
       db.exec('DELETE FROM sessions');
       res.setHeader('Set-Cookie','sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');

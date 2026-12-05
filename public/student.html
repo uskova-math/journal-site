@@ -142,12 +142,22 @@ h2{font-size:16px;margin:0 0 10px}
 .v-task.ok .v-mark{color:var(--ok)} .v-task.bad .v-mark{color:var(--miss)}
 .v-go{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:14px;position:sticky;bottom:10px;background:var(--surface);padding:10px;border-radius:10px;border:1px solid var(--line)}
 .v-msg{margin:0;font-size:14px}
+.v-number-summary{display:flex;gap:5px 16px;flex-wrap:wrap;margin:8px 0 12px}
+.v-number-summary p{margin:0;white-space:normal;overflow-wrap:anywhere}
+.v-result-details{margin-top:6px}
+.v-result-details summary{cursor:pointer;color:var(--ink)}
+.v-result-details .v-number-summary{display:grid;min-width:120px}
 .v-rev{font-size:14px}
 .v-rev b{font-size:16px}
 .v-msg:empty{display:none}
 @media (max-width:600px){.v-task{grid-template-columns:1fr}.v-n{font-size:16px}}
 /* задания */
 .cat h2{margin:4px 0 10px}
+.bank-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bank-tabs a{display:grid;place-items:center;min-height:44px;padding:5px 4px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:clamp(14px,2.4vw,16px);font-weight:600;text-align:center}
+.bank-tabs a[aria-current="page"]{background:#eee4fa;color:var(--ink)}
+.bank-frame{display:block;width:100%;height:280px;border:0}
+.bank-heading{margin:0 0 12px}
 .tiles-t{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .tile-t{min-width:0;display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;text-decoration:none;color:var(--text);min-height:96px}
 .tile-t:hover{border-color:var(--ink)}
@@ -494,7 +504,13 @@ function varScore(v){
   var r=v.result; if(!r)return null;
   var hasP2=(v.part2||[]).length>0, p2=typeof v.p2==="number"?v.p2:null, pending=hasP2&&p2==null;
   // в балл идёт первая попытка; следующие попытки — работа над ошибками
-  return {p1:r.first,total:r.total,fix:r.count>1?r.best:null,tries:r.count,hasP2:hasP2,p2:p2,pending:pending,primary:pending?null:r.first+(hasP2?p2:0)};
+  return {p1:r.first,total:r.total,fix:r.count>1?r.solved.length:null,tries:r.count,hasP2:hasP2,p2:p2,pending:pending,primary:pending?null:r.first+(hasP2?p2:0)};
+}
+function variantNumbers(r){
+  return '<div class="v-number-summary">'+
+    '<p><strong>Верно</strong> '+(r.solved.length?esc(r.solved.join(", ")):"—")+'</p>'+
+    '<p><strong>Ошибки</strong> '+(r.mistakes.length?esc(r.mistakes.join(", ")):"—")+'</p>'+
+    '<p><strong>Без ответа</strong> '+(r.omitted.length?esc(r.omitted.join(", ")):"—")+'</p></div>';
 }
 function renderVarStats(){
   var vs=(D.variants||[]).filter(function(v){return v.result;});
@@ -512,8 +528,9 @@ function renderVarStats(){
     var sec=items.filter(function(it){return it.tv!=null;}).map(function(it){return it.tv;});
     var body=items.map(function(it){
       var sc=it.sc;
-      return '<tr><td>'+esc(it.v.title)+'</td><td>'+sc.p1+' из '+sc.total+
-        (sc.fix!=null?'<span class="vs-fix">работа над ошибками: '+sc.fix+' из '+sc.total+'</span>':'')+'</td>'+
+      return '<tr><td><a href="#v-'+esc(it.v.id)+'">'+esc(it.v.title)+'</a></td><td>'+sc.p1+' из '+sc.total+
+        (sc.fix!=null?'<span class="vs-fix">после повторений: '+sc.fix+' из '+sc.total+'</span>':'')+
+        '<details class="v-result-details"><summary>По номерам</summary>'+variantNumbers(it.v.result)+'</details></td>'+
         '<td>'+(!sc.hasP2?'—':sc.pending?'<span class="chip wait">ждёт проверки</span>':sc.p2)+'</td>'+
         '<td>'+(sc.primary==null?'—':sc.primary)+'</td>'+
         (anyEx?'<td class="vs-big">'+(it.tv==null?'—':it.tv)+'</td>':'')+'</tr>';
@@ -559,8 +576,9 @@ function mediaList(list,label){
 }
 function renderTasks(){
   var cats=D.catalogs||[];
-  if(!cats.length)return '<div class="panel empty">Банк заданий пока не заполнен.</div>';
-  return cats.map(function(c){
+  var heading='<h2 class="bank-heading">Материалы по номерам</h2>';
+  if(!cats.length)return heading+'<section class="panel empty">Материалы по номерам появятся здесь.</section>';
+  return heading+cats.map(function(c){
     return '<section class="cat"><h2>'+esc(c.name)+'</h2><div class="tiles-t">'+c.tasks.map(function(t){
       var n=taskLessons(t).length, extra=[];
       if(t.materials.length)extra.push(t.materials.length+" "+plural(t.materials.length,"материал","материала","материалов"));
@@ -577,9 +595,9 @@ function findTask(cid,tid){
 }
 function renderTask(){
   var f=TASK&&findTask(TASK.cid,TASK.tid);
-  if(!f)return '<div class="panel empty">Номер не найден. <a href="#tasks">Банк заданий</a></div>';
+  if(!f)return '<div class="panel empty">Номер не найден. <a href="#tasks-materials">Материалы по номерам</a></div>';
   var t=f.t, ls=taskLessons(t);
-  var h='<a class="back" href="#tasks">← Банк заданий</a><header class="task-h"><span class="tt-n big">'+esc(t.n)+'</span><div><div class="muted">'+esc(f.c.name)+'</div><h2 style="margin:0">'+esc(t.title)+'</h2></div></header>';
+  var h='<a class="back" href="#tasks-materials">← Материалы по номерам</a><header class="task-h"><span class="tt-n big">'+esc(t.n)+'</span><div><div class="muted">'+esc(f.c.name)+'</div><h2 style="margin:0">'+esc(t.title)+'</h2></div></header>';
   h+='<section class="panel"><h2>Материалы</h2>'+(t.materials.length?mediaList(t.materials,"Изображения в материалах"):'<p class="empty" style="margin:0">Материалы скоро появятся.</p>')+'</section>';
   if((t.full||[]).length)h+='<section class="panel"><h2>Оформление на полный балл</h2>'+mediaList(t.full,"Примеры оформления")+'</section>';
   if(t.practice.length)h+='<section class="panel"><h2>Потренироваться</h2><div class="pr-list">'+t.practice.map(function(p){
@@ -591,8 +609,46 @@ function renderTask(){
   return h;
 }
 
+var BANK_VIEW="catalog";
+function renderTaskBank(){
+  return '<section id="task-bank" aria-label="Банк заданий">'+
+    '<nav class="bank-tabs" aria-label="Разделы банка заданий">'+
+      '<a href="#tasks" data-bank-tab="catalog">Каталог</a>'+
+      '<a href="#tasks-training" data-bank-tab="training">Тренировка</a>'+
+      '<a href="#tasks-materials" data-bank-tab="materials">Материалы</a>'+
+    '</nav>'+
+    '<div id="bank-catalog" hidden><iframe class="bank-frame" title="Задачи по профильному ЕГЭ"></iframe></div>'+
+    '<div id="bank-materials" hidden></div></section>';
+}
+function setBankFrameMode(frame){
+  if(!frame.isConnected||BANK_VIEW==="materials"||frame.dataset.mode===BANK_VIEW)return;
+  var api=frame.contentWindow&&frame.contentWindow.HelenMathCatalog;
+  if(api){api.setMode(BANK_VIEW==="training");frame.dataset.mode=BANK_VIEW;}
+}
+function syncTaskBank(){
+  var bank=$("#task-bank");
+  if(!bank)return;
+  bank.querySelectorAll("[data-bank-tab]").forEach(function(link){
+    if(link.dataset.bankTab===BANK_VIEW)link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  var materials=BANK_VIEW==="materials";
+  var content=$("#bank-materials"), catalog=$("#bank-catalog");
+  content.hidden=!materials;
+  catalog.hidden=materials;
+  if(materials){
+    content.innerHTML=TASK?renderTask():renderTasks();
+    return;
+  }
+  var frame=catalog.querySelector("iframe");
+  if(!frame.hasAttribute("src")){
+    frame.addEventListener("load",function(){delete frame.dataset.mode;setBankFrameMode(frame);});
+    frame.src="/s/"+TOKEN+"/practice?embedded=1";
+  }else setBankFrameMode(frame);
+}
+
 /* ---------- варианты ---------- */
-var VAR=null; // id открытого варианта
+var VAR=null, VAR_REPAIR=null; // id открытого варианта и режима исправления
 function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}
 function lsSet(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 function draftKey(vid){return "draft:"+TOKEN+":"+vid;}
@@ -601,8 +657,8 @@ function findV(id){return (D.variants||[]).filter(function(v){return v.id===id;}
 function varStatus(v){
   var r=v.result, n=v.part1.length;
   if(!r)return lsGet(draftKey(v.id))?'<span class="chip wait">начат, не проверен</span>':'<span class="chip wait">не начат</span>';
-  var cls=r.best>=n?"done":r.best>=n/2?"part":"none";
-  return '<span class="chip '+cls+'">'+r.best+' из '+n+'</span><span class="v-att">'+r.count+' '+plural(r.count,"попытка","попытки","попыток")+'</span>';
+  var solved=r.solved.length, cls=solved>=n?"done":solved>=n/2?"part":"none";
+  return '<span class="chip '+cls+'">'+solved+' из '+n+' решено</span><span class="v-att">'+r.count+' '+plural(r.count,"попытка","попытки","попыток")+'</span>';
 }
 function renderVariants(){
   var vs=D.variants||[];
@@ -614,27 +670,39 @@ function renderVariants(){
     }).join("")+'</div>';
   }).join("");
 }
+function repairButton(v, repairing){
+  return '<button type="button" class="btn '+(repairing?'ghost':'')+'" data-vrepair="'+esc(v.id)+'" data-mode="'+(repairing?"all":"repair")+'">'+
+    (repairing?"Показать весь вариант":"Работа над ошибками")+'</button>';
+}
 function renderVariant(){
   var v=VAR&&findV(VAR);
   if(!v)return '<div class="panel empty">Вариант не найден. <a href="#variants">Все варианты</a></div>';
-  var r=v.result, draft=lsGet(draftKey(v.id))||{}, last=r?r.last:null, ok={};
-  if(last)last.correct.forEach(function(n){ok[n]=1;});
+  var r=v.result, draft=lsGet(draftKey(v.id))||{};
+  var canRepair=!!r&&(r.mistakes.length>0||r.omitted.length>0);
+  var repairing=canRepair&&VAR_REPAIR===v.id;
+  var attempts=r?r.results:{};
   var pend=(lsGet(PEND_KEY())||[]).some(function(x){return x.vid===v.id;});
   var h='<a class="back" href="#variants">← Все варианты</a><header class="task-h"><div><h2 style="margin:0">'+esc(v.title)+(v.set?' <span style="font-weight:500;color:var(--muted)">· '+esc(v.set)+'</span>':'')+'</h2>'+
     '<div class="v-st" style="margin-top:6px">'+varStatus(v)+(r&&r.count>1?'<span class="v-att">с первой попытки '+r.first+' из '+r.total+'</span>':'')+'</div></div></header>';
-  h+='<section class="panel"><h2>Часть 1 — краткий ответ</h2><p class="hint" style="margin-bottom:10px">Ответы сохраняются на этом устройстве сразу, как вы их вписываете. Когда решите, нажмите «Проверить» внизу. Неверные можно исправить и проверить снова, попыток сколько угодно.</p><div class="v-tasks">';
-  v.part1.forEach(function(t){
-    var val=draft[t.n]!=null?draft[t.n]:(last&&last.answers[t.n]!=null?last.answers[t.n]:"");
-    var checked=last&&last.answers[t.n]!=null&&String(last.answers[t.n])===String(val);
-    var st=!checked?"":ok[t.n]?"ok":"bad";
+  if(r)h+='<section class="panel v-result-panel"><h2>Результаты по номерам</h2>'+variantNumbers(r)+
+    (canRepair?repairButton(v,repairing):'')+'</section>';
+  h+='<section class="panel"><h2>'+(repairing?"Работа над ошибками":"Часть 1 — краткий ответ")+'</h2>'+
+    '<p class="hint" style="margin-bottom:10px">'+(repairing?"Здесь задания с ошибками и пропуски. Впишите новые ответы и нажмите «Проверить ответы».":
+      "Ответы сохраняются на этом устройстве по мере ввода. Когда решите, нажмите «Проверить ответы» внизу.")+'</p><div class="v-tasks">';
+  v.part1.filter(function(t){return !repairing||!r.solved.includes(t.n);}).forEach(function(t){
+    var previous=attempts[t.n];
+    var val=previous&&previous.correct?previous.answer:(draft[t.n]!=null?draft[t.n]:(!repairing&&previous?previous.answer:""));
+    var checked=previous&&String(previous.answer)===String(val);
+    var st=!checked?"":previous.correct?"ok":"bad";
     h+='<div class="v-task '+st+'" id="vt-'+esc(t.n)+'"><div class="v-n">'+esc(t.n)+'</div><div class="v-body">'+
       t.files.map(function(f){return '<img class="v-img" src="'+esc(attachmentUrl(f))+'" alt="Задание '+esc(t.n)+'" loading="lazy">';}).join("")+
       '<div class="v-ans"><label for="va-'+esc(t.n)+'">Ответ</label><input id="va-'+esc(t.n)+'" data-va="'+esc(t.n)+'" value="'+esc(val)+'" autocomplete="off" spellcheck="false"'+(st==="ok"?' readonly':'')+'>'+
       '<span class="v-mark" aria-live="polite">'+(st==="ok"?"✓ верно":st==="bad"?"✗ неверно":"")+'</span></div>'+revealPart(v,t,st)+'</div></div>';
   });
-  h+='</div><div class="v-go"><button class="btn" data-vcheck="'+esc(v.id)+'"'+(pend?' disabled':'')+'>'+(pend?'Отправляю…':'Проверить ответы')+'</button><p class="v-msg" id="v-msg" role="status">'+
+  h+='</div><div class="v-go"><div class="chips"><button class="btn" data-vcheck="'+esc(v.id)+'"'+(pend?' disabled':'')+'>'+(pend?'Отправляю…':'Проверить ответы')+'</button>'+
+    (canRepair&&!repairing?repairButton(v,false):'')+'</div><p class="v-msg" id="v-msg" role="status">'+
     (pend?'Нет связи с сайтом. Ответы сохранены, отправлю сам, как только связь появится.':'')+'</p></div></section>';
-  if(v.part2.length){
+  if(v.part2.length&&!repairing){
     h+='<section class="panel"><h2>Часть 2 — развёрнутый ответ</h2><p class="hint" style="margin-bottom:10px">Решите в тетради и пришлите фото решений внизу. Подпишите в тетради номера заданий.</p><div class="v-tasks">'+
       v.part2.map(function(t){return '<div class="v-task"><div class="v-n">'+esc(t.n)+'</div><div class="v-body">'+t.files.map(function(f){return '<img class="v-img" src="'+esc(attachmentUrl(f))+'" alt="Задание '+esc(t.n)+'" loading="lazy">';}).join("")+'</div></div>';}).join("")+
       '</div>'+subBlock(varPseudo(v))+'</section>';
@@ -652,8 +720,11 @@ function revealPart(v,t,st){
 function varPseudo(v){return {id:"var-"+v.id,noHw:false,sub:v.sub,mark:{},variant:v};}
 function rid2(){return Math.random().toString(36).slice(2)+Date.now().toString(36);}
 function varCollect(vid){
-  var v=findV(vid), d=lsGet(draftKey(vid))||{}, out={};
-  v.part1.forEach(function(t){var el=document.getElementById("va-"+t.n);var x=el?el.value:d[t.n];if(x!=null&&String(x).trim()!=="")out[t.n]=String(x).trim();});
+  var out={}, v=findV(vid);
+  if(!v)return out;
+  document.querySelectorAll("[data-va]:not([readonly])").forEach(function(el){
+    if(el.value.trim())out[el.dataset.va]=el.value.trim();
+  });
   return out;
 }
 function varSend(job){
@@ -684,9 +755,9 @@ function flushPending(){
 }
 function varSummary(j,v){
   var m=document.getElementById("v-msg"); if(!m||!v)return;
-  var n=v.part1.length, c=j.correct.length, a=j.answered.length;
-  m.innerHTML='Верно <b>'+c+' из '+n+'</b>.'+(c<a?' <b>Попробуйте ещё раз:</b> исправьте ответы, отмеченные красным, и снова нажмите «Проверить ответы».':'')+(a<n?' Пустых полей: '+(n-a)+'.':'')+(c===n?' Отлично, всё верно!':'');
-  var bad=document.querySelector(".v-task.bad"); if(bad&&c<a)bad.scrollIntoView({block:"center",behavior:"smooth"});
+  var n=v.part1.length, c=j.correct.length, a=j.answered.length, solved=v.result.solved.length;
+  m.textContent='В этой проверке верно '+c+' из '+a+'. Всего решено '+solved+' из '+n+'.'+
+    (solved===n?' Отлично, все задачи решены!':' Остальные можно выполнить в режиме «Работа над ошибками».');
 }
 function varCheck(vid){
   var answers=varCollect(vid);
@@ -717,6 +788,13 @@ document.addEventListener("keydown",function(e){
 });
 document.addEventListener("click",function(e){var b=e.target.closest("[data-vcheck]");if(b)varCheck(b.dataset.vcheck);});
 document.addEventListener("click",function(e){
+  var b=e.target.closest("[data-vrepair]");if(!b)return;
+  VAR_REPAIR=b.dataset.mode==="repair"?b.dataset.vrepair:null;
+  keepScroll(render);
+  var first=document.querySelector("[data-va]:not([readonly])");
+  if(VAR_REPAIR&&first)first.focus({preventScroll:true});
+});
+document.addEventListener("click",function(e){
   var b=e.target.closest("[data-vrev]"); if(!b)return;
   b.disabled=true;
   fetch("/api/s/"+TOKEN+"/reveal",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({variantId:b.dataset.vrev,n:b.dataset.n})})
@@ -736,14 +814,15 @@ function cabinetAnnouncements(){
 function render(){
   if(!D)return;
   var groupNames=D.groups.map(function(g){return g.name;}).join(", ");
-  var tabs=[["home","Главная"],["lessons","Уроки"]].concat((D.variants||[]).length?[["variants","Варианты"]]:[]).concat((D.catalogs||[]).length?[["tasks","Банк заданий"]]:[]).concat([["stats","Статистика"]]);
+  var tabs=[["home","Главная"],["lessons","Уроки"]].concat((D.variants||[]).length?[["variants","Варианты"]]:[]).concat([["tasks","Банк заданий"],["stats","Статистика"]]);
   var paid=D.student.paidUntil;
   var h=(VIEW==="home"?cabinetAnnouncements():"")+
     '<header class="top"><div class="top-intro"><h1>Привет, '+esc(D.student.name)+'!</h1><p class="sub">Личный кабинет · '+esc(groupNames)+'</p></div>'+
     (paid?'<p class="paid-until">Оплачено до <time datetime="'+esc(paid)+'">'+esc(fmtDay(paid)+' '+paid.slice(0,4))+'</time></p>':'')+'</header>'+
-    '<nav class="tabs" aria-label="Разделы">'+tabs.map(function(t){return '<a href="#'+t[0]+'"'+(VIEW===t[0]||(VIEW==="task"&&t[0]==="tasks")||(VIEW==="variant"&&t[0]==="variants")?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav>';
-  h+=VIEW==="lessons"?renderLessons():VIEW==="stats"?renderStats():VIEW==="tasks"?renderTasks():VIEW==="task"?renderTask():VIEW==="variants"?renderVariants():VIEW==="variant"?renderVariant():renderHome();
+    '<nav class="tabs" aria-label="Разделы">'+tabs.map(function(t){return '<a href="#'+t[0]+'"'+(VIEW===t[0]||(VIEW==="variant"&&t[0]==="variants")?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav>';
+  h+=VIEW==="lessons"?renderLessons():VIEW==="stats"?renderStats():VIEW==="tasks"?renderTaskBank():VIEW==="variants"?renderVariants():VIEW==="variant"?renderVariant():renderHome();
   $("#app").innerHTML=h;
+  if(VIEW==="tasks")syncTaskBank();
   if(window.feedbackMath)document.querySelectorAll(".fb-text").forEach(function(reply){
     window.feedbackMath.render(reply,reply.textContent,linkify);
   });
@@ -759,10 +838,16 @@ function route(){
     return;
   }
   var vm=/^v-([A-Za-z0-9_]+)$/.exec(hsh);
-  if(vm){VAR=vm[1];VIEW="variant";render();window.scrollTo(0,0);return;}
+  if(vm){if(VAR!==vm[1]||VIEW!=="variant")VAR_REPAIR=null;VAR=vm[1];VIEW="variant";render();window.scrollTo(0,0);return;}
   var tm=/^t-([A-Za-z0-9_]+)-(.+)$/.exec(hsh);
-  if(tm){TASK={cid:tm[1],tid:decodeURIComponent(tm[2])};VIEW="task";render();window.scrollTo(0,0);return;}
-  VIEW=hsh==="lessons"||hsh==="stats"||hsh==="tasks"||hsh==="variants"?hsh:"home"; render(); window.scrollTo(0,0);
+  if(tm||hsh==="tasks"||hsh==="tasks-training"||hsh==="tasks-materials"){
+    TASK=tm?{cid:tm[1],tid:decodeURIComponent(tm[2])}:null;
+    BANK_VIEW=tm||hsh==="tasks-materials"?"materials":hsh==="tasks-training"?"training":"catalog";
+    if(VIEW==="tasks"&&$("#task-bank"))syncTaskBank();
+    else {VIEW="tasks";render();window.scrollTo(0,0);}
+    return;
+  }
+  VIEW=hsh==="lessons"||hsh==="stats"||hsh==="variants"?hsh:"home"; render(); window.scrollTo(0,0);
 }
 window.addEventListener("hashchange",route);
 

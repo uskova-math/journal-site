@@ -4,12 +4,15 @@
   const bank = window.HelenMathFipiData;
   const fipi = bank.tasks.map(t => ({...t, key: "fipi:" + t.guid, source: "fipi"}));
   const selected = new Set();
+  const pagers = [...document.querySelectorAll(".catalog-pages")];
+  const embedded = window.parent !== window && new URLSearchParams(location.search).get("embedded") === "1";
   const plurals = new Intl.PluralRules("ru");
   let types = new Map(Object.entries(bank.prototypes));
   let ordered = fipi, pool = [], visible = [], pages = [], current = 0;
   let isTraining = false, draw = null, printing = false;
   let advancedCount = 0;
   let typesetText = null;
+  let practice = null, filtered = [];
 
   function node(tag, text, cls) {
     const element = document.createElement(tag);
@@ -27,6 +30,7 @@
   const examTitle = n => n ? "№ " + n + " · " + bank.exam_positions[n] : "Без номера ЕГЭ";
   const matchesExam = (t, value) => !value || String(t.exam_number ?? "unknown") === value;
   const matchesSource = t => $("bank").value === "all" || t.source === $("bank").value;
+  const matchesRole = t => t.source === "fipi" || !$("advanced-role").value || t.role === $("advanced-role").value;
   const sectionOf = code => code.split(".")[0];
 
   function groupBy(rows, field) {
@@ -45,7 +49,7 @@
     if ([...select.options].some(o => o.value === previous)) select.value = previous;
   }
   function refreshTypes() {
-    const scope = ordered.filter(t => matchesSource(t) && matchesExam(t, $("exam").value));
+    const scope = ordered.filter(t => matchesSource(t) && matchesRole(t) && matchesExam(t, $("exam").value));
     const previous = $("prototype").value;
     const select = $("prototype");
     select.replaceChildren(new Option("Все типы", ""));
@@ -73,12 +77,28 @@
     const query = $("query").value.trim().toUpperCase();
     const exam = $("exam").value, proto = $("prototype").value;
     const topic = $("topic").value, section = $("section").value, kind = $("kind").value;
-    pool = ordered.filter(t => matchesSource(t) && matchesExam(t, exam) &&
+    filtered = ordered.filter(t => matchesSource(t) && matchesRole(t) && matchesExam(t, exam) &&
       (!proto || t.prototype_id === proto) && t.id.toUpperCase().includes(query) &&
       (!topic || t.topic_codes.includes(topic)) && (!kind || t.answer_type === kind) &&
       (!section || t.topic_codes.some(c => sectionOf(c) === section)));
+    updatePracticePool();
     draw = null;
     showRows();
+  }
+  function updatePracticePool() {
+    if (!practice) {
+      pool = filtered;
+      return;
+    }
+    const state = $("practice-state").value;
+    const checkable = filtered.filter(t => practice.keys.has(t.key));
+    const solved = checkable.filter(t => practice.solved.has(t.key));
+    const visible = isTraining ? checkable : filtered;
+    pool = visible.filter(t => state === "all" || practice.solved.has(t.key) === (state === "solved"));
+    $("practice-progress").textContent = "Решено с автопроверкой: " + solved.length + " из " + checkable.length;
+    $("repeat-practice").hidden = !isTraining || state !== "unsolved" || !solved.length ||
+      (pool.length > 0 && ($("strategy").value !== "sample" || pool.length >= $("amount").valueAsNumber));
+    $("repeat-practice").textContent = pool.length ? "Добавить решённые" : "Повторить решённые";
   }
   function showRows() {
     visible = isTraining ? (draw || []) : pool;
@@ -107,7 +127,14 @@
       for (const media of t.images) {
         const img = node("img", null, "advanced-image");
         img.src = media.src; img.alt = media.alt;
-        content.append(img);
+        if (media.width && media.height) {img.width = media.width; img.height = media.height;}
+        const fullSize = node("a", null, "advanced-image-link");
+        fullSize.href = media.src;
+        fullSize.target = "_blank";
+        fullSize.rel = "noopener";
+        fullSize.title = "Открыть условие крупно";
+        fullSize.append(img);
+        content.append(fullSize);
       }
       body.append(content);
     }
@@ -117,7 +144,7 @@
     const article = node("article"); article.dataset.taskId = t.key;
     const meta = node("div", null, "meta");
     const title = node("div", examTitle(t.exam_number), "id");
-    title.append(node("div", [codeLabel(t),t.answer_type].filter(Boolean).join(" · "), "type code-line"));
+    title.append(node("div", [codeLabel(t),t.role_title,t.answer_type].filter(Boolean).join(" · "), "type code-line"));
     const choice = node("label", null, "choose"), box = node("input");
     box.type = "checkbox"; box.checked = selected.has(t.key);
     box.setAttribute("aria-label", "В подборку · " + codeLabel(t));
@@ -127,6 +154,7 @@
     };
     choice.append(box, " В подборку"); meta.append(title, choice);
     article.append(meta, statement(t));
+    if (practice && practice.keys.has(t.key)) article.append(answerForm(t));
     if (t.source === "fipi") {
       const details = node("details", null, "topic-details"), origin = node("p");
       if (t.exam_number_sources.length) {
@@ -142,6 +170,44 @@
       article.append(details);
     }
     return article;
+  }
+  function answerForm(task) {
+    const form = node("form", null, "answer-form");
+    const label = node("label", "Ваш ответ");
+    const input = node("input");
+    input.autocomplete = "off";
+    input.inputMode = "decimal";
+    input.maxLength = 120;
+    input.required = true;
+    label.append(input);
+    const button = node("button", "Проверить", "primary");
+    button.type = "submit";
+    const status = node("p", null, "answer-status");
+    status.setAttribute("role", "status");
+    if (practice.solved.has(task.key)) {
+      status.textContent = "✓ Решено";
+      status.classList.add("correct");
+    }
+    form.append(label, button, status);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (button.disabled || !input.value.trim()) return;
+      button.disabled = true;
+      try {
+        const result = await practice.check(task.key, input.value);
+        if (result.solved) practice.solved.add(task.key);
+        status.className = "answer-status " + (result.correct ? "correct" : "incorrect");
+        status.textContent = result.correct ? "✓ Верно. Результат сохранён." : "Ответ пока неверный. Попробуйте ещё раз.";
+        updatePracticePool();
+        $("draw").disabled = !pool.length;
+      } catch {
+        status.className = "answer-status incorrect";
+        status.textContent = "Проверка временно недоступна. Попробуйте ещё раз.";
+      } finally {
+        button.disabled = false;
+      }
+    };
+    return form;
   }
   function groupView(tasks) {
     const group = node("section", null, "proto"), key = tasks[0].prototype_id;
@@ -173,8 +239,11 @@
       }
     }
     $("count").textContent = count;
-    if (!pool.length) {
-      const message = $("bank").value === "advanced" && !advancedCount ?
+    if (!pool.length && !draw?.length) {
+      const message = isTraining && practice && !$("repeat-practice").hidden ?
+        "Все доступные задания решены. Можно начать повторение." :
+        isTraining && practice ? "В этой подборке пока нет заданий с автопроверкой." :
+        $("bank").value === "advanced" && !advancedCount ?
         "В этом каталоге пока нет продвинутых заданий. Выберите ФИПИ, чтобы начать тренировку." :
         "По этому запросу заданий нет. Измените номер, тип или фильтры.";
       $("list").append(node("p", message));
@@ -183,22 +252,26 @@
     }
     $("draw").textContent = draw ? "Собрать заново" : "Собрать тренировку";
     $("draw").disabled = !pool.length;
-    $("position").textContent = "Страница " + (current + 1) + " из " + pages.length;
-    $("position").parentElement.hidden = pages.length < 2;
-    $("prev").disabled = current === 0;
-    $("next").disabled = current + 1 >= pages.length;
+    for (const pager of pagers) {
+      pager.hidden = pages.length < 2;
+      const select = pager.querySelector("[data-page]");
+      if (select.options.length !== pages.length) {
+        select.replaceChildren(...pages.map((_, i) => new Option(String(i + 1), i)));
+      }
+      select.value = String(current);
+      pager.querySelector("[data-prev]").disabled = current === 0;
+      pager.querySelector("[data-next]").disabled = current + 1 >= pages.length;
+    }
     syncActions();
   }
   function makeDraw() {
     const mode = $("strategy").value;
     let picks;
     if (mode === "sample") {
-      const shuffled = pool.slice(), n = Math.min($("amount").valueAsNumber, shuffled.length);
-      for (let i = 0; i < n; i++) {
-        const j = i + Math.floor(Math.random() * (shuffled.length - i));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
-      picks = shuffled.slice(0, n);
+      const n = Math.min($("amount").valueAsNumber, pool.length);
+      const newTasks = practice ? pool.filter(t => !practice.solved.has(t.key)) : pool;
+      picks = sample(newTasks, n);
+      if (practice && picks.length < n) picks.push(...sample(pool.filter(t => practice.solved.has(t.key)), n - picks.length));
     } else {
       const groups = groupBy(pool, mode === "exam" ? "exam_number" : "prototype_id");
       picks = [];
@@ -210,12 +283,24 @@
     draw = pool.filter(t => chosen.has(t.key));
     showRows();
   }
+  function sample(rows, count) {
+    const shuffled = rows.slice(), n = Math.min(count, shuffled.length);
+    for (let i = 0; i < n; i++) {
+      const j = i + Math.floor(Math.random() * (shuffled.length - i));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled.slice(0, n);
+  }
   function setMode(training) {
+    if (isTraining === training) return;
     isTraining = training;
     $("train").setAttribute("aria-pressed", String(training));
     $("browse").setAttribute("aria-pressed", String(!training));
     $("setup").hidden = !training; $("compactChoice").hidden = training;
-    showRows();
+    if (practice) {
+      $("practice-state").value = training ? "unsolved" : "all";
+      refreshPool();
+    } else showRows();
   }
   function printLayout(tasks) {
     const area = $("printArea");
@@ -249,11 +334,18 @@
   });
   window.addEventListener("afterprint", () => $("printArea").replaceChildren());
   $("clear").onclick = () => {selected.clear(); render();};
-  function turn(delta) {
-    current += delta; render(); $("count").scrollIntoView({block:"start"});
+  function turn(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= pages.length) return;
+    current = index;
+    render();
+    $("count").scrollIntoView({block:"start"});
   }
-  $("prev").onclick = () => turn(-1);
-  $("next").onclick = () => turn(1);
+  for (const pager of pagers) {
+    const select = pager.querySelector("[data-page]");
+    select.onchange = () => turn(Number(select.value));
+    pager.querySelector("[data-prev]").onclick = () => turn(current - 1);
+    pager.querySelector("[data-next]").onclick = () => turn(current + 1);
+  }
   $("one").onchange = showRows;
   $("browse").onclick = () => setMode(false);
   $("train").onclick = () => setMode(true);
@@ -261,21 +353,40 @@
   $("strategy").onchange = () => {
     const needsAmount = $("strategy").value === "sample";
     $("amountField").hidden = $("amount").disabled = !needsAmount;
-    draw = null; showRows();
+    draw = null; updatePracticePool(); showRows();
   };
-  $("amount").oninput = () => {draw = null; showRows();};
+  $("amount").oninput = () => {draw = null; updatePracticePool(); showRows();};
+  $("practice-state").onchange = refreshPool;
+  $("repeat-practice").onclick = () => {
+    $("practice-state").value = "all";
+    refreshPool();
+    makeDraw();
+  };
   $("section").onchange = () => {refreshTopics(); refreshPool();};
   $("prototype").onchange = $("topic").onchange = $("kind").onchange = $("query").oninput = refreshPool;
-  $("bank").onchange = () => {refreshTypes(); refreshPool();};
+  $("advanced-role").onchange = () => {refreshTypes(); refreshPool();};
+  $("bank").onchange = () => {
+    const field = $("advanced-role-field");
+    field.hidden = !advancedCount || $("bank").value === "fipi";
+    if (field.hidden) $("advanced-role").value = "";
+    refreshTypes();
+    refreshPool();
+  };
   function readExamLink() {
     const match = /^#ege-(\d+|unknown)$/.exec(location.hash);
     $("exam").value = match ? match[1] : "";
     refreshTypes(); refreshPool();
   }
+  function selectExam(value, replace = false) {
+    const hash = value ? "#ege-" + value : "";
+    if (location.hash !== hash) {
+      if (embedded || replace) history.replaceState(null, "", location.pathname + location.search + hash);
+      else location.hash = hash;
+    }
+    readExamLink();
+  }
   $("exam").onchange = () => {
-    const hash = $("exam").value ? "#ege-" + $("exam").value : "";
-    if (location.hash !== hash) location.hash = hash;
-    refreshTypes(); refreshPool();
+    selectExam($("exam").value);
   };
   window.addEventListener("hashchange", () => {
     if (location.hash !== ($("exam").value ? "#ege-" + $("exam").value : "")) readExamLink();
@@ -312,7 +423,9 @@
         const localFile = location.protocol === "file:" && url.protocol === "file:" &&
           !url.host && !/^(?:[\w+.-]+:|[\\/])/i.test(image.src);
         if (!localFile && !["https:", "http:"].includes(url.protocol)) throw new TypeError(message + "Недопустимый адрес рисунка.");
-        return {src:url.href, alt:image.alt || "Рисунок к заданию"};
+        return {src:url.href, alt:image.alt || "Рисунок к заданию",
+          width:Number.isInteger(image.width) && image.width > 0 ? image.width : undefined,
+          height:Number.isInteger(image.height) && image.height > 0 ? image.height : undefined};
       });
       if (!text && !images.length) throw new TypeError(message + "Добавьте условие или рисунок.");
       const codes = row.topic_codes || [];
@@ -320,7 +433,8 @@
         throw new TypeError(message + "Неизвестный код КЭС.");
       }
       return {id, key:"advanced:" + id, source:"advanced", exam_number:n, prototype_id:key,
-        statement:text, images, topic_codes:[...codes], answer_type:row.answer_type || ""};
+        statement:text, images, topic_codes:[...codes], answer_type:row.answer_type || "",
+        role:row.role || "", role_title:row.role_title || ""};
     });
     const rank = new Map([...nextTypes.keys()].map((key,i) => [key,i]));
     const nextOrder = [...fipi, ...advanced].sort((a,b) =>
@@ -337,5 +451,14 @@
     if (Object.keys(bank.topics).some(c => sectionOf(c) === code)) $("section").add(new Option(code + ". " + label,code));
   }
   refreshTopics(); setAdvancedTasks([]); readExamLink();
-  window.HelenMathCatalog = Object.freeze({setAdvancedTasks});
+  function setPracticeProgress({keys, solved}, check) {
+    practice = {keys:new Set(keys), solved:new Set(solved), check};
+    $("practice-state-field").hidden = false;
+    $("practice-progress").hidden = false;
+    $("practice-preview-note").hidden = keys.length > 0;
+    $("practice-state").value = isTraining ? "unsolved" : "all";
+    refreshPool();
+    if (new URLSearchParams(location.search).get("mode") === "train") setMode(true);
+  }
+  window.HelenMathCatalog = Object.freeze({setAdvancedTasks, setPracticeProgress, setMode, selectExam});
 })();
