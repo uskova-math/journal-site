@@ -47,7 +47,8 @@ article{background:var(--paper);border:1px solid var(--line);border-radius:8px;p
 .choose{cursor:pointer}.choose input{accent-color:var(--accent);vertical-align:middle}
 .statement{font:18px/1.5 "Cambria","Times New Roman",serif;color:#211d31;margin:12px 0;overflow-wrap:break-word}
 .statement p{margin:.35em 0}
-.statement math{font-family:"Cambria Math",math;font-size:1.04em}
+/* Keep the surrounding paragraph centered without centering each MathML token in WebKit. */
+.statement math{font-family:"Cambria Math",math;font-size:1.04em;text-align:start}
 .statement img{max-width:100%;height:auto;vertical-align:middle}
 .statement table{max-width:100%;border-collapse:collapse}
 .statement td,.statement th{padding:2px 6px}
