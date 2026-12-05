@@ -561,7 +561,7 @@ function usesAdvancedCollection(catalogs) {
   return catalogs.some(c => c.data.advancedCollection === true);
 }
 const EMPTY_ADVANCED = {rows:[], readImage:() => null};
-let bankCache = {id:null, collection:EMPTY_ADVANCED}, fipiCodes;
+let bankCache = {id:null, collection:EMPTY_ADVANCED}, fipiIndex;
 function advancedCollection() {
   const id = getDoc('settings', PRACTICE_BANK)?.archiveId;
   if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return EMPTY_ADVANCED;
@@ -589,15 +589,44 @@ function putPracticeArchive(bytes) {
   if (current.archiveId && Q.fileGet.get(current.archiveId)?.name === 'HelenMath-advanced.zip') dropFile(current.archiveId);
   return practiceBankSummary();
 }
-function putPracticeAnswers(text) {
-  if (!fipiCodes) {
+function practiceFipiIndex() {
+  if (!fipiIndex) {
     const js = fs.readFileSync(path.join(PUBLIC, 'static/ege-catalog/fipi-data.js'), 'utf8');
     const data = JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1));
-    fipiCodes = new Map(data.tasks.map(row => [row.id.toUpperCase(), 'fipi:' + row.guid]));
+    fipiIndex = {
+      project:data.project,
+      byCode:new Map(data.tasks.map(row => [row.id.toUpperCase(), 'fipi:' + row.guid])),
+      byGuid:new Map(data.tasks.map(row => [row.guid.toLowerCase(), row])),
+    };
   }
+  return fipiIndex;
+}
+function parseFipiAnswers(text, index) {
+  let data;
+  try { data = JSON.parse(text); }
+  catch { throw invalid('Файл с ответами не удалось прочитать как JSON.'); }
+  if (!isPlain(data) || !Array.isArray(data.answers)) throw invalid('В JSON нужен список answers.');
+  if (data.project != null && data.project !== index.project) throw invalid('Этот файл относится к другому банку ФИПИ.');
+  if (data.count != null && data.count !== data.answers.length) throw invalid('Число записей в JSON не совпадает с count.');
+  const pending = Object.create(null);
+  for (const [i, record] of data.answers.entries()) {
+    const guid = typeof record?.guid === 'string' ? record.guid.trim().toLowerCase() : '';
+    const row = index.byGuid.get(guid);
+    if (!row) throw invalid('Запись ' + (i + 1) + ': guid не найден в каталоге ФИПИ.');
+    if (row.answer_type !== 'Краткий ответ') throw invalid('Запись ' + (i + 1) + ': задача ' + row.id + ' требует развёрнутого ответа.');
+    const answer = typeof record.answer === 'string' || Number.isFinite(record.answer) ? String(record.answer).trim() : '';
+    if (!answer || answer.length > 150) throw invalid('Запись ' + (i + 1) + ': проверьте ответ.');
+    const key = 'fipi:' + row.guid;
+    if (Object.hasOwn(pending, key)) throw invalid('Запись ' + (i + 1) + ': повторяющийся guid.');
+    pending[key] = answer;
+  }
+  if (!Object.keys(pending).length) throw invalid('В JSON нет ответов для загрузки.');
+  return pending;
+}
+function parseTextAnswers(text, fipiCodes) {
   const advanced = new Map(advancedCollection().rows.map(row => [row.id.toUpperCase(), 'advanced:' + row.id]));
   const pending = Object.create(null);
-  for (const [index, line] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (!line.trim() || /^\s*(?:код|code)\s*;/i.test(line)) continue;
     const separator = line.indexOf(';');
     const code = line.slice(0, separator).trim().toUpperCase();
@@ -608,6 +637,12 @@ function putPracticeAnswers(text) {
     pending[key] = answer;
   }
   if (!Object.keys(pending).length) throw invalid('Добавьте строки в формате код;ответ.');
+  return pending;
+}
+function putPracticeAnswers(text) {
+  const index = practiceFipiIndex();
+  const source = text.replace(/^\uFEFF/, '').trim();
+  const pending = source.startsWith('{') ? parseFipiAnswers(source, index) : parseTextAnswers(source, index.byCode);
   const current = getDoc('settings', PRACTICE_BANK) || {};
   putDoc('settings', PRACTICE_BANK, {...current, answers:{...current.answers, ...pending}});
   return practiceBankSummary();
