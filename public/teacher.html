@@ -2362,9 +2362,9 @@ function practiceBankPanel(){
       '<label class="btn ghost" for="practice-archive">Загрузить ZIP задач</label>'+
       '<input type="file" id="practice-archive" accept=".zip,application/zip" hidden'+(CT.bankBusy?' disabled':'')+'>'+
       '<label class="btn ghost" for="practice-answers">Загрузить ответы</label>'+
-      '<input type="file" id="practice-answers" accept=".csv,.txt,text/plain,text/csv" hidden'+(CT.bankBusy?' disabled':'')+'>'+
+      '<input type="file" id="practice-answers" accept=".json,.csv,.txt,application/json,text/plain,text/csv" hidden'+(CT.bankBusy?' disabled':'')+'>'+
       '<a class="btn ghost" href="/t/practice" target="_blank" rel="noopener">Предпросмотр каталога</a></div>'+
-    '<p class="hint">Для ответов подойдёт CSV или TXT с одной парой «код;ответ» на строку, например <b>0A394E;82</b> или <b>pif-02-007-a;28</b>.</p>'+
+    '<p class="hint">Для ФИПИ можно загрузить JSON с ответами по guid. Для CSV и TXT укажите «код;ответ» на каждой строке.</p>'+
     (CT.bankMessage?'<p role="status" class="pg-msg">'+esc(CT.bankMessage)+'</p>':'')+'</section>';
 }
 function refreshPracticeBank(){

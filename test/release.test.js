@@ -112,6 +112,19 @@ test('variant retries keep earlier results and the first score; bank files stay 
   assert.deepEqual(Object.keys(practice).sort(), ['keys','solved']);
   assert.deepEqual(practice.solved, [key]);
   assert.equal((await sendJson('/api/s/'+outsider+'/practice-progress',{key,answer:'28'})).status, 400);
+  const guid='02CE9BA2D02F8F89436C4BEFF746FE34', fipiKey='fipi:'+guid;
+  const fipiAnswers={project:'AC437B34557F88EA4115D2F374B0A07B',count:1,answers:[
+    {guid:guid.toLowerCase(),id:'unused-display-code',answer:'-1,25'},
+  ]};
+  assert.equal((await sendJson('/api/practice-bank/answers',{text:JSON.stringify(fipiAnswers)},headers)).status, 200);
+  assert.equal((await sendJson('/api/practice-bank/answers',{text:JSON.stringify({...fipiAnswers,project:'other'})},headers)).status, 400);
+  for (const [answer, correct] of [['-1.24',false],['-1,25',true],['−1.25',true]]) {
+    const check = await (await sendJson(progressUrl,{key:fipiKey,answer})).json();
+    assert.equal(check.correct,correct);
+  }
+  const savedProgress=await (await app.request(progressUrl)).json();
+  assert.ok(savedProgress.solved.includes(fipiKey));
+  assert.equal(Object.hasOwn(savedProgress,'answers'),false);
 });
 test('release can log in, submit, restore files and safely import a teacher export',async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'journal-release-'));
