@@ -197,7 +197,9 @@
         const result = await practice.check(task.key, input.value);
         if (result.solved) practice.solved.add(task.key);
         status.className = "answer-status " + (result.correct ? "correct" : "incorrect");
-        status.textContent = result.correct ? "✓ Верно. Результат сохранён." : "Ответ пока неверный. Попробуйте ещё раз.";
+        status.textContent = result.correct
+          ? (practice.savesProgress ? "✓ Верно. Результат сохранён." : "✓ Верно.")
+          : "Ответ пока неверный. Попробуйте ещё раз.";
         updatePracticePool();
         $("draw").disabled = !pool.length;
       } catch {
@@ -451,8 +453,8 @@
     if (Object.keys(bank.topics).some(c => sectionOf(c) === code)) $("section").add(new Option(code + ". " + label,code));
   }
   refreshTopics(); setAdvancedTasks([]); readExamLink();
-  function setPracticeProgress({keys, solved}, check) {
-    practice = {keys:new Set(keys), solved:new Set(solved), check};
+  function setPracticeProgress({keys, solved}, check, savesProgress) {
+    practice = {keys:new Set(keys), solved:new Set(solved), check, savesProgress};
     $("practice-state-field").hidden = false;
     $("practice-progress").hidden = false;
     $("practice-preview-note").hidden = keys.length > 0;
