@@ -1,0 +1,71 @@
+(() => {
+  const student = /^\/s\/([\w-]{10,64})\/practice\/?$/.exec(location.pathname);
+  const teacher = location.pathname === "/t/practice";
+  if (!student && !teacher) return;
+
+  const cabinet = student ? "/s/" + student[1] : "/t/";
+  const api = student ? "/api/s/" + student[1] : "/api/practice-bank";
+  const frame = window.frameElement;
+  const embedded = frame && new URLSearchParams(location.search).get("embedded") === "1";
+  const home = document.getElementById("practice-home");
+  home.textContent = teacher ? "Журнал преподавателя" : "Личный кабинет";
+  home.href = cabinet;
+  const materials = document.getElementById("materials-mode");
+  if (student) {
+    materials.href = cabinet + "#tasks-materials";
+    materials.hidden = false;
+  }
+  if (embedded) {
+    document.documentElement.classList.add("embedded-catalog-document");
+    document.body.classList.add("embedded-catalog");
+    const main = document.querySelector("main");
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(main.getBoundingClientRect().height);
+      if (height > 0) frame.style.height = height + "px";
+    });
+    observer.observe(main);
+  }
+  const status = document.getElementById("advanced-status");
+  status.textContent = "Загружаются продвинутые задания…";
+  status.hidden = false;
+
+  fetch(api + (teacher ? "/tasks" : "/practice"), {credentials: teacher ? "same-origin" : "omit"})
+    .then(response => {
+      if (!response.ok) throw new Error("Список заданий недоступен.");
+      return response.json();
+    })
+    .then(rows => {
+      window.HelenMathCatalog.setAdvancedTasks(rows);
+      const source = document.getElementById("bank");
+      if (rows.length) for (const option of source.options) option.hidden = option.disabled = false;
+      if (rows.length) source.value = "all";
+      source.dispatchEvent(new Event("change"));
+      status.hidden = true;
+    })
+    .catch(() => {
+      status.textContent = "Не удалось загрузить продвинутые задания. Задания ФИПИ доступны.";
+    });
+
+  if (teacher) return;
+  const progressUrl = api + "/practice-progress";
+  fetch(progressUrl, {credentials:"omit"})
+    .then(response => {
+      if (!response.ok) throw new Error("Прогресс недоступен.");
+      return response.json();
+    })
+    .then(progress => {
+      window.HelenMathCatalog.setPracticeProgress(progress, async (key, answer) => {
+        const response = await fetch(progressUrl, {
+          method:"POST", credentials:"omit", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({key, answer}),
+        });
+        if (!response.ok) throw new Error("Проверка недоступна.");
+        return response.json();
+      });
+    })
+    .catch(() => {
+      const message = document.getElementById("practice-preview-note");
+      message.textContent = "Автопроверка временно недоступна.";
+      message.hidden = false;
+    });
+})();

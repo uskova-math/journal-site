@@ -492,6 +492,11 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .vt-res th:first-child{text-align:left}
 .vt-res td{display:table-cell}
 .vt-small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.vt-numbers{margin-top:5px;text-align:left;white-space:normal;min-width:120px}
+.vt-numbers summary{cursor:pointer;color:var(--ink);font-weight:600}
+.vt-numbers p{margin:3px 0;font-size:13px;max-width:220px;overflow-wrap:anywhere}
+.v-pdf-native{width:100%;height:min(72vh,850px);border:1px solid var(--line);display:block;margin-top:10px}
+.v-pdf-tools{margin:8px 14px 0;font-size:14px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -501,6 +506,7 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 <div id="viewer"></div>
 <script src="/static/site-shim.js"></script>
 <script src="/static/feedback-math.js"></script>
+<script src="/static/variant-progress.js"></script>
 <script>
 (function(){
 "use strict";
@@ -787,7 +793,7 @@ function renderFiles(files,lid,which){
 /* ---------- просмотр файла внутри журнала ---------- */
 var V=null, dl=null;
 function loadScript(src){return new Promise(function(res,rej){var s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
-var PDF_BASE="/static/vendor/pdfjs-6.5.438/", pdfReady=null;
+var PDF_BASE="/static/vendor/pdfjs-6.5.438/", pdfReady=null, pdfNativeUrl=null;
 function pdfLib(){
   if(!pdfReady)pdfReady=import(PDF_BASE+"legacy/build/pdf.min.mjs").then(function(lib){
     lib.GlobalWorkerOptions.workerSrc=PDF_BASE+"legacy/build/pdf.worker.min.mjs";
@@ -796,6 +802,55 @@ function pdfLib(){
   return pdfReady;
 }
 function getBlob(f){return fetch(fileUrl(f),{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.blob();});}
+async function renderPdfPreview(body, file) {
+  let blob;
+  try {
+    const downloaded = await getBlob(file);
+    const signature = await downloaded.slice(0, 1024).text();
+    if (!signature.includes("%PDF-")) throw new Error("not-pdf");
+    blob = downloaded.type === "application/pdf" ? downloaded : new Blob([downloaded], {type:"application/pdf"});
+    const lib = await pdfLib();
+    if (!body.isConnected) return;
+    const loadingTask = lib.getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false,
+      wasmUrl:PDF_BASE+"wasm/",iccUrl:PDF_BASE+"iccs/",standardFontDataUrl:PDF_BASE+"standard_fonts/",
+      cMapUrl:PDF_BASE+"cmaps/",cMapPacked:true});
+    try {
+      const pdf = await loadingTask.promise;
+      if (!body.isConnected) return;
+      body.replaceChildren();
+      const width = Math.min(body.clientWidth || 800, 1000);
+      for (let number=1; number<=pdf.numPages && body.isConnected; number++) {
+        const page = await pdf.getPage(number);
+        const plain = page.getViewport({scale:1});
+        const widthScale = width / plain.width;
+        const scale = Math.min(widthScale * Math.min(window.devicePixelRatio || 1, 2), 4096 / Math.max(plain.width, plain.height));
+        const viewport = page.getViewport({scale});
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(viewport.width));
+        canvas.height = Math.max(1, Math.ceil(viewport.height));
+        canvas.style.width = width + "px";
+        canvas.className = "v-page";
+        await page.render({canvas,viewport}).promise;
+        if (body.isConnected) body.append(canvas);
+      }
+    } finally {
+      await loadingTask.destroy().catch(function(){});
+    }
+  } catch(error) {
+    if (!body.isConnected) return;
+    console.warn("PDF: просмотр в журнале недоступен.",error.message);
+    if (!blob) {
+      body.innerHTML = '<p class="err">Файл PDF не загрузился. Попробуйте открыть его в новой вкладке.</p>';
+      return;
+    }
+    pdfNativeUrl = URL.createObjectURL(blob);
+    const panel = document.createElement("iframe");
+    panel.src = pdfNativeUrl;
+    panel.title = file.name || "Просмотр PDF";
+    panel.className = "v-pdf-native";
+    body.replaceChildren(panel);
+  }
+}
 /* ---------- фото HEIC (с iPhone): браузеры на Windows их не показывают, переводим в JPEG на лету ---------- */
 var heicReady=null, HEIC_P={}, HEIC_OBJ={}, HEIC_Q=Promise.resolve();
 function heicLib(){
@@ -1110,13 +1165,20 @@ function reviewScoreHtml(){
       :'<p class="hint">Чтобы отметить номера, укажите количество задач в карточке занятия.</p>')+'</section>';
 }
 function renderViewer(){
+  if(pdfNativeUrl){URL.revokeObjectURL(pdfNativeUrl);pdfNativeUrl=null;}
   var box=$("#viewer"); if(!V){box.innerHTML="";return;}
   var f=V.files[V.i], n=V.files.length;
+  var isPdf=/pdf/i.test(f.type||f.contentType||"")||/\.pdf$/i.test(f.name||"");
+  var pdfLink=null;
+  if(isPdf)try{pdfLink=new URL(fileUrl(f),location.href);}catch(e){}
+  var openPdf=pdfLink&&/^https?:$/.test(pdfLink.protocol)?
+    '<p class="v-pdf-tools"><a href="'+esc(pdfLink.href)+'" target="_blank" rel="noopener noreferrer">Открыть PDF в новой вкладке</a></p>':"";
   box.innerHTML='<div class="overlay viewer"><div class="v-box" role="dialog" aria-modal="true" aria-label="'+esc(f.name)+'">'+
     '<div class="v-bar"><span class="v-name">'+esc(f.name)+(n>1?' <span class="muted">('+(V.i+1)+' из '+n+')</span>':'')+'</span>'+
     '<span class="v-btns">'+(n>1?'<button class="x" data-action="v-prev" aria-label="Предыдущий файл">←</button><button class="x" data-action="v-next" aria-label="Следующий файл">→</button>':'')+
     (dl?'<button type="button" class="btn ghost" data-action="v-save">Скачать</button>':'')+
     '<button type="button" class="close-x" data-action="v-close" aria-label="Закрыть просмотр" title="Закрыть просмотр">×</button></span></div>'+
+    openPdf+
     (V.note?'<p class="v-note">'+esc(V.note)+'</p>':'')+
     (V.task?'<div class="v-task">'+taskHtml(V.task)+'</div>':'')+
     '<p class="err" id="v-err"></p><div class="v-body" id="v-body"><p class="muted">Открываю…</p></div>'+
@@ -1143,25 +1205,8 @@ function renderViewer(){
       },function(){if(V===my)body.innerHTML='<p class="err">Картинку не удалось загрузить. Попробуйте обновить страницу.</p>';});
     };
     img.src=fileUrl(f);
-  } else if(/pdf/.test(t)||/\.pdf$/i.test(f.name)){
-    Promise.all([pdfLib(),getBlob(f).then(function(b){return b.arrayBuffer();})]).then(function(r){
-      return r[0].getDocument({data:new Uint8Array(r[1]),isEvalSupported:false,
-        wasmUrl:PDF_BASE+"wasm/",iccUrl:PDF_BASE+"iccs/",standardFontDataUrl:PDF_BASE+"standard_fonts/",
-        cMapUrl:PDF_BASE+"cmaps/",cMapPacked:true}).promise;
-    }).then(function(pdf){
-      if(V!==my)return pdf.destroy(); body.innerHTML="";
-      var w=Math.min(body.clientWidth||800,1000), chain=Promise.resolve();
-      for(var p=1;p<=pdf.numPages;p++)(function(p){chain=chain.then(function(){
-        if(V!==my)return;
-        return pdf.getPage(p).then(function(page){
-          var vp0=page.getViewport({scale:1}), scale=w/vp0.width, dpr=window.devicePixelRatio||1;
-          var vp=page.getViewport({scale:scale*dpr}), c=document.createElement("canvas");
-          c.width=vp.width;c.height=vp.height;c.style.width=(vp.width/dpr)+"px";c.className="v-page";
-          body.appendChild(c);
-          return page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
-        });});})(p);
-      return chain.finally(function(){return pdf.destroy();});
-    }).catch(function(){if(V===my)body.innerHTML='<p class="err">PDF не удалось показать здесь.'+(dl?' Нажмите «Скачать», чтобы открыть его на устройстве.':'')+'</p>';});
+  } else if(isPdf){
+    renderPdfPreview(body,f);
   } else {
     getBlob(f).then(function(b){return b.text();}).then(function(txt){
       if(V!==my)return; var pre=document.createElement("pre");pre.className="v-text";pre.textContent=txt;body.innerHTML="";body.appendChild(pre);
@@ -2283,7 +2328,7 @@ var CAT_TPL={
   oge:{name:"ОГЭ",tasks:[["1–5","Практические задачи (квартира, участок, шины и т. п.)"],["6","Вычисления: дроби"],["7","Числа на прямой"],["8","Степени и корни"],["9","Уравнения"],["10","Теория вероятностей"],["11","Графики функций"],["12","Расчёты по формулам"],["13","Неравенства"],["14","Прогрессии и последовательности"],["15","Треугольники"],["16","Окружность"],["17","Четырёхугольники"],["18","Фигуры на клетчатой бумаге"],["19","Верные и неверные утверждения"],["20","Алгебраические выражения, уравнения, системы"],["21","Текстовая задача"],["22","Построение графика функции"],["23","Геометрическая задача на вычисление"],["24","Геометрическая задача на доказательство"],["25","Геометрическая задача повышенной сложности"]]},
   ege:{name:"ЕГЭ профиль",tasks:[["1","Планиметрия"],["2","Векторы"],["3","Стереометрия"],["4","Простая вероятность"],["5","Сложная вероятность"],["6","Простейшие уравнения"],["7","Значение выражения"],["8","Производная и первообразная"],["9","Задачи с прикладным содержанием"],["10","Текстовые задачи"],["11","Графики функций"],["12","Исследование функции (производная)"],["13","Тригонометрическое уравнение"],["14","Стереометрия"],["15","Неравенства"],["16","Экономика"],["17","Планиметрия"],["18","Параметры"],["19","Числа и их свойства"]]}
 };
-var CT={cur:null,open:{},form:null,saveT:{},up:{}};
+var CT={cur:null,open:{},form:null,saveT:{},up:{},bank:null,bankBusy:false,bankMessage:""};
 function catUpStatus(tid){var u=CT.up[tid];if(!u)return "";
   var h=u.finished?(u.errs.length?'Прикреплено '+(u.total-u.errs.length)+' из '+u.total+'. Не получилось: '+esc(u.errs.join('; '))+'. <button class="link" data-action="cat-up-ok" data-t="'+esc(tid)+'">Понятно</button>':'Готово, прикреплено: '+u.total+'.'):'Загружаю '+(u.done+1)+' из '+u.total+'…';
   return '<p class="pg-msg" role="status" style="margin-top:6px">'+h+'</p>';} // открытый каталог, раскрытые задания, открытая форма ссылки
@@ -2309,8 +2354,43 @@ function newCatalog(kind){
     tasks:(tpl?tpl.tasks:[]).map(function(t){return {id:rid(),n:t[0],title:t[1],materials:[],practice:[]};})};
   S.cats.push(cat); CT.cur=cat.id; saveCat(cat); render();
 }
+function practiceBankPanel(){
+  var state=CT.bank;
+  return '<section class="panel"><h2>Продвинутые задачи и автопроверка</h2>'+
+    '<p class="hint">'+(state?'Задач в архиве: '+state.tasks+' · загружено ключей: '+state.answers:'')+'</p>'+
+    '<div class="cat-btns">'+
+      '<label class="btn ghost" for="practice-archive">Загрузить ZIP задач</label>'+
+      '<input type="file" id="practice-archive" accept=".zip,application/zip" hidden'+(CT.bankBusy?' disabled':'')+'>'+
+      '<label class="btn ghost" for="practice-answers">Загрузить ответы</label>'+
+      '<input type="file" id="practice-answers" accept=".csv,.txt,text/plain,text/csv" hidden'+(CT.bankBusy?' disabled':'')+'>'+
+      '<a class="btn ghost" href="/t/practice" target="_blank" rel="noopener">Предпросмотр каталога</a></div>'+
+    '<p class="hint">Для ответов подойдёт CSV или TXT с одной парой «код;ответ» на строку, например <b>0A394E;82</b> или <b>pif-02-007-a;28</b>.</p>'+
+    (CT.bankMessage?'<p role="status" class="pg-msg">'+esc(CT.bankMessage)+'</p>':'')+'</section>';
+}
+function refreshPracticeBank(){
+  fetch("/api/practice-bank",{credentials:"same-origin"}).then(function(response){
+    if(!response.ok)throw new Error("Не удалось загрузить сведения о банке.");
+    return response.json();
+  }).then(function(state){CT.bank=state;if(S.mode==="catalog")render();}).catch(function(){});
+}
+async function uploadPracticeBank(file, answers){
+  if(CT.bankBusy)return;
+  CT.bankBusy=true; CT.bankMessage="Загружаю…"; render();
+  try{
+    var response=await fetch("/api/practice-bank/"+(answers?"answers":"archive"),{
+      method:"POST",credentials:"same-origin",
+      headers:{"X-Journal":"1","Content-Type":answers?"application/json":"application/zip"},
+      body:answers?JSON.stringify({text:await file.text()}):file,
+    });
+    var state=await response.json();
+    if(!response.ok)throw new Error(state.error||"Загрузка не удалась.");
+    CT.bank=state;CT.bankMessage=answers?"Ответы сохранены.":"Архив загружен. Отметьте, каким группам открыть продвинутые задачи.";
+  }catch(error){CT.bankMessage=error.message||"Загрузка не удалась.";}
+  finally{CT.bankBusy=false;if(S.mode==="catalog")render();}
+}
 function renderCatalog(){
   var h='<div class="toolbar"><button class="btn ghost" data-action="cat-back">← К журналу</button><h2 style="margin:0">Банк заданий</h2></div>';
+  h+=practiceBankPanel();
   if(!S.catsLoaded)return h+'<div class="panel empty">Загружаю банк заданий…</div>';
   if(CT.cur&&!catById(CT.cur))CT.cur=null;
   if(!CT.cur&&S.cats.length)CT.cur=S.cats[0].id;
@@ -2330,6 +2410,7 @@ function renderCatalog(){
     '<div class="field"><span class="flabel">Каким группам виден</span><div class="cat-groups">'+S.groups.map(function(g){
       var on=(cat.groups||[]).indexOf(g.id)>=0;
       return '<label class="check"><input type="checkbox" data-catg="'+esc(g.id)+'"'+(on?' checked':'')+'> '+esc(g.name)+'</label>';}).join("")+'</div></div>'+
+    '<label class="check"><input type="checkbox" id="cat-advanced-collection"'+(cat.advancedCollection?' checked':'')+'> Открыть этим группам продвинутые задачи</label>'+
     '<p class="hint">Уроки попадают в номер сами, если в теме урока есть «№» и этот номер, например «№16 экономика». Темы удобно править во вкладке «План» у группы.</p></section>';
   h+='<div class="cat-list">'+(cat.tasks||[]).map(function(t,ti){return renderCatTask(cat,t,ti);}).join("")+'</div>'+
     '<div class="cat-foot"><button class="btn ghost" data-action="cat-task-add">+ Добавить номер</button>'+
@@ -2399,7 +2480,7 @@ function catTask(cat,tid){var r=null;(cat.tasks||[]).forEach(function(t){if(t.id
 function catAction(a,d,b){
   var cat=catById(CT.cur), t=cat&&d.t?catTask(cat,d.t):null;
   switch(a){
-    case "cat-open": S.mode="catalog"; window.scrollTo(0,0); render(); return true;
+    case "cat-open": S.mode="catalog"; window.scrollTo(0,0); render(); refreshPracticeBank(); return true;
     case "cat-back": S.mode=null; render(); return true;
     case "cat-tab": CT.cur=d.c; CT.newOpen=false; CT.delCat=false; render(); return true;
     case "cat-new-open": CT.newOpen=true; render(); return true;
@@ -2437,7 +2518,13 @@ function catInput(tg){
   return false;
 }
 function catChange(tg){
+  if(tg.id==="practice-archive"||tg.id==="practice-answers"){
+    var bankFile=tg.files&&tg.files[0];
+    if(bankFile)uploadPracticeBank(bankFile,tg.id==="practice-answers");
+    return true;
+  }
   var cat=catById(CT.cur); if(!cat)return false;
+  if(tg.id==="cat-advanced-collection"){cat.advancedCollection=tg.checked;saveCat(cat);return true;}
   if(tg.dataset.catg){var gs=(cat.groups||[]).filter(function(x){return x!==tg.dataset.catg;});if(tg.checked)gs.push(tg.dataset.catg);cat.groups=gs;saveCat(cat);render();return true;}
   if(tg.dataset.catfile&&tg.files&&tg.files.length){
     var catId=cat.id, tid=tg.dataset.catfile, list=Array.prototype.slice.call(tg.files); tg.value="";
@@ -2587,9 +2674,15 @@ function p2Typed(t){
 function varById(id){for(var i=0;i<S.vars.length;i++)if(S.vars[i].id===id)return S.vars[i];return null;}
 function attFor(vid,sid){for(var i=0;i<S.atts.length;i++){var a=S.atts[i];if(a.variantId===vid&&a.studentId===sid)return a;}return null;}
 function attSummary(a,v){
-  if(!a||!a.attempts||!a.attempts.length)return null;
-  var sc=a.attempts.map(function(x){return (x.correct||[]).length;});
-  return {count:sc.length,first:sc[0],best:Math.max.apply(null,sc),total:(v.part1||[]).length,revealed:Object.keys(a.revealed||{}).length,at:a.updated||a.attempts[a.attempts.length-1].at};
+  var summary=window.variantProgress.summarize(a,v.part1||[]);
+  if(summary)summary.revealed=Object.keys(a.revealed||{}).length;
+  return summary;
+}
+function attNumbers(r){
+  return '<details class="vt-numbers"><summary>По номерам</summary>'+
+    '<p><strong>Верно</strong> '+(r.solved.length?esc(r.solved.join(", ")):"—")+'</p>'+
+    '<p><strong>Ошибки</strong> '+(r.mistakes.length?esc(r.mistakes.join(", ")):"—")+'</p>'+
+    '<p><strong>Без ответа</strong> '+(r.omitted.length?esc(r.omitted.join(", ")):"—")+'</p></details>';
 }
 function saveVar(v){var d=Object.assign({},v);delete d.id;write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).set(d);});}
 function vSet(v){var st=String(v.set||"").trim(),src=String(v.source||"");if(st&&!/^ЕГЭ 20\d\d$/.test(st))return st;var m=/(20\d\d)/.exec(st)||/(20\d\d)/.exec(src);if(!m)return st;return (/ЕГЭ\s*проф/i.test(src)?"ЕГЭ профиль ":"ЕГЭ ")+m[1];}
@@ -2620,12 +2713,12 @@ function renderVariantsT(){
         (g.students||[]).map(function(s){
           return '<tr><th scope="row">'+esc(s.name)+'</th>'+gv.map(function(v){
             var r=attSummary(attFor(v.id,s.id),v), sub=subFor("var-"+v.id,s.id), hasSub=sub&&((sub.files&&sub.files.length)||sub.comment);
-            var cell=r?'<span class="sc-t '+scoreCls(r.best,r.total)+'">'+r.best+'/'+r.total+'</span><span class="vt-small">1-я: '+r.first+' · ×'+r.count+(r.revealed?' · подсм. '+r.revealed:'')+'</span>':'<span class="muted">—</span>';
+            var cell=r?'<span class="sc-t '+scoreCls(r.solved.length,r.total)+'">'+r.solved.length+'/'+r.total+'</span><span class="vt-small">1-я: '+r.first+' · ×'+r.count+(r.revealed?' · подсм. '+r.revealed:'')+'</span>'+attNumbers(r):'<span class="muted">—</span>';
             if(hasSub)cell+='<button class="sub-b'+(subUnseen(sub)?' new':'')+'" data-action="sub-open" data-l="var-'+esc(v.id)+'" data-s="'+esc(s.id)+'">ч. 2</button>';
             cell+=p2Cell(v,s);
             return '<td>'+cell+'</td>';
           }).join("")+'</tr>';
-        }).join("")+'</tbody></table></div><p class="hint" style="margin-top:8px">В клетке: лучший результат первой части, ниже — результат с первой попытки, число попыток и сколько ответов ученик подсмотрел. «ч. 2» — фото решений второй части.</p>';
+        }).join("")+'</tbody></table></div><p class="hint" style="margin-top:8px">В клетке видно, сколько номеров решено, балл первой попытки, число попыток и открытых ответов. Нажмите «По номерам», чтобы увидеть верные ответы, ошибки и пропуски. «ч. 2» открывает фото решений.</p>';
     }
     h+='</section>';
   }

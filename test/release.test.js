@@ -57,6 +57,62 @@ test('public landing, catalog and protected journal are reachable', async t => {
   assert.equal(journal.status, 302);
   assert.equal(journal.headers.get('location'), '/login');
 });
+test('variant retries keep earlier results and the first score; bank files stay within assigned groups', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-practice-'));
+  const password = crypto.randomUUID();
+  setPassword(dir, password);
+  const app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
+  const headers = {Cookie:login.headers.get('set-cookie').split(';')[0], 'X-Journal':'1'};
+  const sendJson = (url, value, access={}, method='POST') =>
+    app.request(url, {method, headers:{...access,'Content-Type':'application/json'}, body:JSON.stringify(value)});
+  const put = async (collection, id, body) => {
+    const response = await sendJson('/api/docs/' + collection + '/' + id, body, headers, 'PUT');
+    assert.equal(response.status, 200);
+  };
+  await put('groups', 'math', {students:[{id:'pupil',name:'Example pupil'}]});
+  await put('groups', 'other', {students:[{id:'outsider',name:'Other pupil'}]});
+  await put('catalogs', 'math', {groups:['math'], advancedCollection:true, tasks:[]});
+  await put('variants', 'example', {
+    groups:['math'], part1:[{n:'1',answer:'42'}, {n:'2',answer:'7'}, {n:'3',answer:'0'}], part2:[],
+  });
+  const link = async id => (await (await app.request('/api/links/'+id, {method:'POST', headers})).json()).token;
+  const pupil = await link('pupil'), outsider = await link('outsider');
+  const check = async answers => (await (await sendJson('/api/s/'+pupil+'/check', {variantId:'example',answers})).json()).result;
+  let result = await check({1:'42',2:'9'});
+  assert.deepEqual([result.first,result.solved,result.mistakes,result.omitted], [1,['1'],['2'],['3']]);
+  result = await check({2:'7'});
+  assert.deepEqual([result.first,result.solved,result.mistakes,result.omitted], [1,['1','2'],[],['3']]);
+  assert.equal(result.results['1'].answer,'42');
+  result = await check({3:'0'});
+  assert.deepEqual([result.first,result.solved,result.count], [1,['1','2','3'],3]);
+  const tasks=[{id:'pif-02-007-a', exam_number:2, source_number:7, prototype_id:'hm/pif-02-007',
+    prototype_title:'Векторы', catalog_order:1, role:'main', role_title:'Основная',
+    images:[{src:'images/02/02-007-a.webp',alt:'Задание'}]}];
+  const bank = storedZip([
+    {name:'advanced-tasks.json',data:new TextEncoder().encode(JSON.stringify(tasks))},
+    {name:'images/02/02-007-a.webp',data:Buffer.from('RIFF0000WEBP','ascii')},
+  ]);
+  const res = await app.request('/api/practice-bank/archive', {method:'POST',headers,body:bank});
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {tasks:1,answers:0});
+  const archived = await (await app.request('/api/s/'+pupil+'/practice')).json();
+  assert.equal(archived[0].id, 'pif-02-007-a');
+  assert.deepEqual(await (await app.request('/api/s/'+outsider+'/practice')).json(), []);
+  assert.equal((await app.request(archived[0].images[0].src)).status, 404);
+  const cabinet = await app.request('/s/'+pupil+'/practice?embedded=1');
+  const proof = cabinet.headers.get('set-cookie').split(';')[0];
+  assert.equal((await app.request(archived[0].images[0].src, {headers:{Cookie:proof}})).headers.get('content-type'), 'image/webp');
+  assert.equal((await sendJson('/api/practice-bank/answers',{text:'pif-02-007-a;28\n0A394E;82'},headers)).status, 200);
+  assert.equal((await sendJson('/api/practice-bank/answers',{text:'wrong-code;2'},headers)).status, 400);
+  const progressUrl='/api/s/'+pupil+'/practice-progress', key='advanced:pif-02-007-a';
+  assert.equal((await sendJson(progressUrl,{key,answer:'28'})).status, 200);
+  const practice = await (await app.request(progressUrl)).json();
+  assert.deepEqual(Object.keys(practice).sort(), ['keys','solved']);
+  assert.deepEqual(practice.solved, [key]);
+  assert.equal((await sendJson('/api/s/'+outsider+'/practice-progress',{key,answer:'28'})).status, 400);
+});
 test('release can log in, submit, restore files and safely import a teacher export',async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'journal-release-'));
   const dir=path.join(temp,'live'), password=crypto.randomUUID();

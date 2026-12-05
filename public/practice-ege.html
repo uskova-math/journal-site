@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="catalog.css">
   <script defer src="fipi-data.js"></script>
   <script defer src="catalog.js"></script>
+  <script defer src="student-practice.js"></script>
 </head>
 <body>
 <main>
@@ -16,15 +17,21 @@
     <p><a id="practice-home" href="/"><span class="wordmark">Helen<span>Math</span></span></a> · ЕГЭ · <a id="source" href="https://ege.fipi.ru/bank/index.php?proj=AC437B34557F88EA4115D2F374B0A07B">Открытый банк ФИПИ</a></p>
     <h1>Профильная математика</h1>
     <p id="summary"></p>
+    <p id="advanced-status" role="status" hidden></p>
+    <p id="practice-progress" role="status" hidden></p>
+    <p id="practice-preview-note" hidden>Автопроверка появится после загрузки ответов преподавателем.</p>
   </header>
   <div class="modes" role="group" aria-label="Режим работы">
     <button id="browse" type="button" aria-pressed="true">Каталог</button>
     <button id="train" type="button" aria-pressed="false">Тренировка</button>
+    <a id="materials-mode" hidden>Материалы</a>
   </div>
   <div class="filters">
     <label>Источник<select id="bank"><option value="all" disabled hidden>ФИПИ и продвинутые</option><option value="fipi" selected>Только ФИПИ</option><option value="advanced" disabled hidden>Только продвинутые</option></select></label>
     <label>Номер задания ЕГЭ<select id="exam"><option value="">Все номера</option></select></label>
     <label class="wide">Тип задачи<select id="prototype"><option value="">Все типы</option></select></label>
+    <label id="advanced-role-field" class="wide" hidden>Задачи из сборника<select id="advanced-role"><option value="">Основные и ДЗ</option><option value="main">Только основные</option><option value="homework">Только ДЗ</option></select></label>
+    <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state"><option value="all">Показывать все</option><option value="unsolved">Только нерешённые</option><option value="solved">Только решённые</option></select></label>
     <details class="more"><summary>Поиск по коду и дополнительные фильтры</summary>
       <div class="extra-fields">
         <label>Код задания<input id="query" type="search" placeholder="Например, 40B442" autocomplete="off"></label>
@@ -42,6 +49,7 @@
     </select></label>
     <label id="amountField">Сколько заданий<input id="amount" type="number" value="5" min="1" step="1" required></label>
     <button class="primary" id="draw" type="submit">Собрать тренировку</button>
+    <button id="repeat-practice" type="button" hidden>Добавить решённые</button>
   </form>
   <div class="toolbar">
     <strong id="count" aria-live="polite"></strong>
@@ -52,8 +60,9 @@
       <button id="printDraw" type="button" hidden>Печать тренировки</button>
     </div>
   </div>
+  <nav class="catalog-pages" aria-label="Страницы каталога сверху" hidden><label>Страница <select data-page></select></label><div class="actions"><button data-prev type="button">Назад</button><button data-next type="button">Далее</button></div></nav>
   <section id="list" aria-label="Задания"></section>
-  <nav aria-label="Страницы каталога"><button id="prev" type="button">← Назад</button><span id="position"></span><button id="next" type="button">Далее →</button></nav>
+  <nav class="catalog-pages" aria-label="Страницы каталога снизу" hidden><label>Страница <select data-page></select></label><div class="actions"><button data-prev type="button">Назад</button><button data-next type="button">Далее</button></div></nav>
 </main>
 <section id="printArea" aria-label="Подборка для печати"></section>
 </body>
