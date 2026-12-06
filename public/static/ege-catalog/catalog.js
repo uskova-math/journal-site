@@ -90,10 +90,14 @@
       pool = filtered;
       return;
     }
-    const state = $("practice-state").value;
     const checkable = filtered.filter(t => practice.keys.has(t.key));
-    const solved = checkable.filter(t => practice.solved.has(t.key));
     const visible = isTraining ? checkable : filtered;
+    if (!practice.savesProgress) {
+      pool = visible;
+      return;
+    }
+    const state = $("practice-state").value;
+    const solved = checkable.filter(t => practice.solved.has(t.key));
     pool = visible.filter(t => state === "all" || practice.solved.has(t.key) === (state === "solved"));
     $("practice-progress").textContent = "Решено с автопроверкой: " + solved.length + " из " + checkable.length;
     $("repeat-practice").hidden = !isTraining || state !== "unsolved" || !solved.length ||
@@ -184,7 +188,7 @@
     button.type = "submit";
     const status = node("p", null, "answer-status");
     status.setAttribute("role", "status");
-    if (practice.solved.has(task.key)) {
+    if (practice.savesProgress && practice.solved.has(task.key)) {
       status.textContent = "✓ Решено";
       status.classList.add("correct");
     }
@@ -195,7 +199,7 @@
       button.disabled = true;
       try {
         const result = await practice.check(task.key, input.value);
-        if (result.solved) practice.solved.add(task.key);
+        if (practice.savesProgress && result.solved) practice.solved.add(task.key);
         status.className = "answer-status " + (result.correct ? "correct" : "incorrect");
         status.textContent = result.correct
           ? (practice.savesProgress ? "✓ Верно. Результат сохранён." : "✓ Верно.")
@@ -236,7 +240,7 @@
     let count = "Найдено заданий — " + pool.length.toLocaleString("ru-RU");
     if (isTraining && draw) {
       count = "В тренировке — " + tasksLabel(draw.length);
-      if ($("strategy").value === "sample" && $("amount").valueAsNumber > pool.length) {
+      if (trainingUsesAmount() && $("amount").valueAsNumber > draw.length) {
         count += " · все доступные";
       }
     }
@@ -271,15 +275,16 @@
     let picks;
     if (mode === "sample") {
       const n = Math.min($("amount").valueAsNumber, pool.length);
-      const newTasks = practice ? pool.filter(t => !practice.solved.has(t.key)) : pool;
+      const newTasks = practice?.savesProgress ? pool.filter(t => !practice.solved.has(t.key)) : pool;
       picks = sample(newTasks, n);
-      if (practice && picks.length < n) picks.push(...sample(pool.filter(t => practice.solved.has(t.key)), n - picks.length));
+      if (practice?.savesProgress && picks.length < n) picks.push(...sample(pool.filter(t => practice.solved.has(t.key)), n - picks.length));
     } else {
       const groups = groupBy(pool, mode === "exam" ? "exam_number" : "prototype_id");
       picks = [];
       for (const [key, tasks] of groups) {
         if (key != null) picks.push(tasks[Math.floor(Math.random() * tasks.length)]);
       }
+      if (mode === "prototype" && practice?.savesProgress === false) picks = sample(picks, $("amount").valueAsNumber);
     }
     const chosen = new Set(picks.map(t => t.key));
     draw = pool.filter(t => chosen.has(t.key));
@@ -300,7 +305,7 @@
     $("browse").setAttribute("aria-pressed", String(!training));
     $("setup").hidden = !training; $("compactChoice").hidden = training;
     if (practice) {
-      $("practice-state").value = training ? "unsolved" : "all";
+      $("practice-state").value = training && practice.savesProgress ? "unsolved" : "all";
       refreshPool();
     } else showRows();
   }
@@ -352,9 +357,15 @@
   $("browse").onclick = () => setMode(false);
   $("train").onclick = () => setMode(true);
   $("setup").onsubmit = event => {event.preventDefault(); if (pool.length) makeDraw();};
+  function trainingUsesAmount() {
+    const mode = $("strategy").value;
+    return mode === "sample" || (mode === "prototype" && practice?.savesProgress === false);
+  }
+  function syncTrainingAmount() {
+    $("amountField").hidden = $("amount").disabled = !trainingUsesAmount();
+  }
   $("strategy").onchange = () => {
-    const needsAmount = $("strategy").value === "sample";
-    $("amountField").hidden = $("amount").disabled = !needsAmount;
+    syncTrainingAmount();
     draw = null; updatePracticePool(); showRows();
   };
   $("amount").oninput = () => {draw = null; updatePracticePool(); showRows();};
@@ -454,11 +465,20 @@
   }
   refreshTopics(); setAdvancedTasks([]); readExamLink();
   function setPracticeProgress({keys, solved}, check, savesProgress) {
-    practice = {keys:new Set(keys), solved:new Set(solved), check, savesProgress};
-    $("practice-state-field").hidden = false;
-    $("practice-progress").hidden = false;
+    practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), check, savesProgress};
+    $("practice-state-field").hidden = !savesProgress;
+    $("practice-progress").hidden = !savesProgress;
     $("practice-preview-note").hidden = keys.length > 0;
-    $("practice-state").value = isTraining ? "unsolved" : "all";
+    $("practice-state").value = isTraining && savesProgress ? "unsolved" : "all";
+    if (!savesProgress) {
+      const strategies = $("strategy").options;
+      for (const option of strategies) {
+        if (option.value === "sample") option.text = "Могут встречаться похожие";
+        if (option.value === "prototype") option.text = "Разные типы заданий";
+      }
+      $("compact-label").textContent = "По одной задаче каждого типа";
+      syncTrainingAmount();
+    }
     refreshPool();
     if (new URLSearchParams(location.search).get("mode") === "train") setMode(true);
   }
