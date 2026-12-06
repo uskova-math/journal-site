@@ -98,6 +98,12 @@ test('ОГЭ uses its own group access, shared conditions and answer formats', a
   assert.equal(bank.tasks.find(task => task.id === '45B944')?.exam_number, 19);
   assert.ok(bank.tasks.every(task => Boolean(task.scenario_guid) === (task.exam_number <= 5)));
   assert.ok(bank.tasks.every(task => !Object.hasOwn(task, 'answer')));
+  const types = await app.request('/static/oge-catalog/types.js');
+  assert.equal(types.status, 200);
+  const sandbox = {window:{}};
+  vm.runInNewContext(await types.text(), sandbox);
+  const typed = Array.from(sandbox.window.HelenMathOgeTypes.flat()).sort();
+  assert.deepEqual(typed, bank.tasks.filter(task => task.exam_number >= 6).map(task => task.id.toUpperCase()).sort());
   const fixture = Object.fromEntries(['number','digits','choice_set'].map(format =>
     [format, bank.tasks.find(task => task.answer_format === format)]));
   const answerKeys = {

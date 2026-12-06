@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id);
   const byGuid = new Map(bank.tasks.map(task => [task.guid, task]));
   const scenarios = new Map(bank.scenarios.map(scenario => [scenario.guid, scenario]));
+  const taskTypes = new Map(window.HelenMathOgeTypes.flatMap((codes, index) => codes.map(code => [code, index])));
   const pagers = [...document.querySelectorAll(".catalog-pages")];
   const practicalPositions = [1, 2, 3, 4, 5];
   const positionTitles = {
@@ -17,6 +18,19 @@
   const ordered = [...bank.tasks].sort((a,b) => a.exam_number - b.exam_number);
   const pageSize = 8;
   const keyFor = task => "oge:" + task.guid;
+  function taskType(task) {
+    const scenario = scenarios.get(task.scenario_guid);
+    return scenario ? task.exam_number + ":" + scenario.topic : taskTypes.get(task.id.toUpperCase()) ?? task.guid;
+  }
+  function groupByType(tasks) {
+    const groups = new Map();
+    for (const task of tasks) {
+      const type = taskType(task);
+      if (!groups.has(type)) groups.set(type, []);
+      groups.get(type).push(task);
+    }
+    return groups;
+  }
   const wordIndex = new Map();
   let practice, training = false, draw = null, page = 1;
 
@@ -57,7 +71,7 @@
     button.type = "submit";
     const status = node("p", null, "answer-status");
     status.setAttribute("role", "status");
-    if (practice.solved.has(key)) {
+    if (practice.savesProgress && practice.solved.has(key)) {
       status.textContent = "✓ Решено";
       status.classList.add("correct");
     }
@@ -68,7 +82,7 @@
       button.disabled = true;
       try {
         const result = await practice.check(key, input.value);
-        if (result.solved) practice.solved.add(key);
+        if (practice.savesProgress && result.solved) practice.solved.add(key);
         status.className = "answer-status " + (result.correct ? "correct" : "incorrect");
         status.textContent = result.correct ?
           (practice.savesProgress ? "✓ Верно. Результат сохранён." : "✓ Верно.") : "Ответ пока неверный. Попробуйте ещё раз.";
@@ -112,8 +126,9 @@
     return wordIndex.get(task.guid);
   }
   function matchesState(task) {
+    if (!practice?.savesProgress) return true;
     const state = $("practice-state").value;
-    return !practice || state === "all" || practice.solved.has(keyFor(task)) === (state === "solved");
+    return state === "all" || practice.solved.has(keyFor(task)) === (state === "solved");
   }
   function canCheck(task) {
     return practice ? practice.keys.has(keyFor(task)) : Boolean(task.answer_format);
@@ -130,7 +145,7 @@
       (!query || words(task).includes(query)) && matchesState(task));
   }
   function updateProgress() {
-    if (practice) $("practice-progress").textContent =
+    if (practice?.savesProgress) $("practice-progress").textContent =
       "Решено с автопроверкой: " + practice.solved.size + " из " + practice.keys.size;
   }
   function turnPage(next) {
@@ -167,7 +182,8 @@
       list.replaceChildren(...(draw.group ? [sharedCondition(draw.group)] : []), ...draw.tasks.map(task => card(task, !draw.group)));
       return;
     }
-    const tasks = filteredTasks();
+    let tasks = filteredTasks();
+    if (!practice?.savesProgress && $("one").checked) tasks = [...groupByType(tasks).values()].map(group => group[0]);
     $("count").textContent = "Найдено заданий — " + tasks.length.toLocaleString("ru-RU");
     renderPagers(tasks.length);
     list.replaceChildren(...(tasks.length ? tasks.slice((page - 1) * pageSize, page * pageSize).map(task => card(task)) :
@@ -186,7 +202,8 @@
       const picked = randomItem(choices);
       return picked ? {group:picked.group, tasks:picked.slots.map(randomItem)} : {tasks:[]};
     }
-    const pool = filteredTasks().filter(canCheck);
+    let pool = filteredTasks().filter(canCheck);
+    if ($("strategy").value === "prototype") pool = [...groupByType(pool).values()].map(randomItem);
     const amount = Math.min($("amount").valueAsNumber, pool.length);
     for (let i = 0; i < amount; i++) {
       const target = i + Math.floor(Math.random() * (pool.length - i));
@@ -204,6 +221,7 @@
     const set = training && $("strategy").value === "set";
     for (const id of ["position-field", "topic-field", "query-field"]) $(id).hidden = set;
     $("setup").hidden = !training;
+    $("compact-choice").hidden = training || practice?.savesProgress !== false;
     $("amount-field").hidden = $("amount").disabled = set;
     $("browse").setAttribute("aria-pressed", String(!training));
     $("train").setAttribute("aria-pressed", String(training));
@@ -212,7 +230,7 @@
   function setMode(next) {
     if (next === training) return;
     training = next;
-    $("practice-state").value = training ? "unsolved" : "all";
+    $("practice-state").value = training && practice?.savesProgress ? "unsolved" : "all";
     updateMode();
   }
   for (const position of practicalPositions) $("position").add(new Option("№ " + position, position));
@@ -233,6 +251,7 @@
   }
   for (const id of ["position","scenario","topic","practice-state"]) $(id).onchange = refreshFilters;
   $("query").oninput = refreshFilters;
+  $("one").onchange = refreshFilters;
   $("strategy").onchange = updateMode;
   $("browse").onclick = () => setMode(false);
   $("train").onclick = () => setMode(true);
@@ -245,12 +264,18 @@
   window.HelenMathCatalog = Object.freeze({
     setMode,
     setPracticeProgress({keys, solved}, check, savesProgress) {
-      practice = {keys:new Set(keys), solved:new Set(solved), check, savesProgress};
-      $("practice-state-field").hidden = !keys.length;
-      $("practice-progress").hidden = !keys.length;
+      practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), check, savesProgress};
+      $("practice-state-field").hidden = !savesProgress || !keys.length;
+      $("practice-progress").hidden = !savesProgress || !keys.length;
       $("practice-preview-note").hidden = Boolean(keys.length);
+      if (!savesProgress) {
+        const strategy = $("strategy");
+        strategy.querySelector('[value="sample"]').text = "Могут встречаться похожие";
+        const different = strategy.querySelector('[value="prototype"]');
+        different.disabled = different.hidden = false;
+      } else if (training) $("practice-state").value = "unsolved";
       updateProgress();
-      render();
+      updateMode();
     },
   });
   render();
