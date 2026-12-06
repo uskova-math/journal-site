@@ -109,6 +109,10 @@ test('ОГЭ uses its own group access, shared conditions and answer formats', a
   assert.equal(typeOf('8DDF65'), typeOf('9A1C92')); // Best home internet plan.
   assert.notEqual(typeOf('47661F'), typeOf('8DDF65'));
   assert.notEqual(typeOf('7C9302'), typeOf('3208D4')); // Washing machines and internet plans.
+  assert.equal(typeOf('F4404E'), typeOf('07B4DD')); // Extract a common factor from a quadratic.
+  assert.notEqual(typeOf('F4404E'), typeOf('289E4B')); // The two factors are already given.
+  assert.notEqual(typeOf('45B944'), typeOf('00DC26')); // Different combinations of geometry claims.
+  assert.notEqual(typeOf('16CCD8'), typeOf('286410')); // Different given sides for the altitude.
   const fixture = Object.fromEntries(['number','digits','choice_set'].map(format =>
     [format, bank.tasks.find(task => task.answer_format === format)]));
   const answerKeys = {
