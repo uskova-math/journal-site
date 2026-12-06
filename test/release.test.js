@@ -93,6 +93,10 @@ test('ОГЭ uses its own group access, shared conditions and answer formats', a
   const bank = JSON.parse(data.slice(data.indexOf('{'), data.lastIndexOf('}') + 1));
   assert.equal(bank.tasks.length, 3884);
   assert.equal(bank.scenarios.length, 38);
+  assert.deepEqual([...new Set(bank.tasks.map(task => task.exam_number))].sort((a,b) => a-b),
+    Array.from({length:25}, (_, i) => i+1));
+  assert.equal(bank.tasks.find(task => task.id === '45B944')?.exam_number, 19);
+  assert.ok(bank.tasks.every(task => Boolean(task.scenario_guid) === (task.exam_number <= 5)));
   assert.ok(bank.tasks.every(task => !Object.hasOwn(task, 'answer')));
   const fixture = Object.fromEntries(['number','digits','choice_set'].map(format =>
     [format, bank.tasks.find(task => task.answer_format === format)]));
