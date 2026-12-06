@@ -157,6 +157,8 @@ h2{font-size:16px;margin:0 0 10px}
 .bank-tabs a{display:grid;place-items:center;min-height:44px;padding:5px 4px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:clamp(14px,2.4vw,16px);font-weight:600;text-align:center}
 .bank-tabs a[aria-current="page"]{background:#eee4fa;color:var(--ink)}
 .bank-frame{display:block;width:100%;height:280px;border:0}
+.bank-exam{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-weight:600}
+.bank-exam select{font:inherit;color:var(--ink);min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
 .bank-heading{margin:0 0 12px}
 .tiles-t{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .tile-t{min-width:0;display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;text-decoration:none;color:var(--text);min-height:96px}
@@ -609,15 +611,21 @@ function renderTask(){
   return h;
 }
 
-var BANK_VIEW="catalog";
+var BANK_VIEW="catalog", BANK_EXAM="";
+var BANK_NAMES={ege:"ЕГЭ профиль",oge:"ОГЭ"};
 function renderTaskBank(){
+  var exams=D.practicePrograms||["ege"];
+  if(exams.indexOf(BANK_EXAM)<0)BANK_EXAM=exams[0];
+  var examChoice=exams.length>1?'<label class="bank-exam">Экзамен <select id="bank-exam">'+
+    exams.map(function(exam){return '<option value="'+esc(exam)+'"'+(BANK_EXAM===exam?' selected':'')+'>'+esc(BANK_NAMES[exam])+'</option>';}).join("")+
+    '</select></label>':"";
   return '<section id="task-bank" aria-label="Банк заданий">'+
     '<nav class="bank-tabs" aria-label="Разделы банка заданий">'+
       '<a href="#tasks" data-bank-tab="catalog">Каталог</a>'+
       '<a href="#tasks-training" data-bank-tab="training">Тренировка</a>'+
       '<a href="#tasks-materials" data-bank-tab="materials">Материалы</a>'+
     '</nav>'+
-    '<div id="bank-catalog" hidden><iframe class="bank-frame" title="Задачи по профильному ЕГЭ"></iframe></div>'+
+    '<div id="bank-catalog" hidden>'+examChoice+'<iframe class="bank-frame" title="Банк заданий"></iframe></div>'+
     '<div id="bank-materials" hidden></div></section>';
 }
 function setBankFrameMode(frame){
@@ -643,7 +651,11 @@ function syncTaskBank(){
   var frame=catalog.querySelector("iframe");
   if(!frame.hasAttribute("src")){
     frame.addEventListener("load",function(){delete frame.dataset.mode;setBankFrameMode(frame);});
-    frame.src="/s/"+TOKEN+"/practice?embedded=1";
+  }
+  if(frame.dataset.exam!==BANK_EXAM){
+    frame.dataset.exam=BANK_EXAM;
+    frame.title="Банк заданий · "+BANK_NAMES[BANK_EXAM];
+    frame.src="/s/"+TOKEN+"/practice?embedded=1&exam="+BANK_EXAM;
   }else setBankFrameMode(frame);
 }
 
@@ -1091,6 +1103,7 @@ document.addEventListener("drop",function(e){
 
 /* отправка решения */
 document.addEventListener("change",function(e){
+  if(e.target.id==="bank-exam"){BANK_EXAM=e.target.value;syncTaskBank();return;}
   var t=e.target; if(!t.dataset||!t.dataset.up||!t.files||!t.files.length)return;
   openEditor(t.dataset.up,t.files); t.value="";
 });

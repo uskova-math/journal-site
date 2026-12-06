@@ -182,8 +182,9 @@ function sendStatic(res, file, extraHeaders) {
 }
 function page(res, name) { sendStatic(res, path.join(PUBLIC, name), { 'Cache-Control': 'no-store' }); }
 const PRACTICE_PATH = '/static/ege-catalog/index.html';
-function practicePage(res) {
-  sendStatic(res, path.join(PUBLIC, 'practice-ege.html'), {
+const OGE_PRACTICE_PATH = '/static/oge-catalog/index.html';
+function practicePage(res, exam = 'ege') {
+  sendStatic(res, path.join(PUBLIC, 'practice-' + exam + '.html'), {
     'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'",
   });
@@ -302,31 +303,57 @@ function isShortFipiKey(key) {
   if (typeof key !== 'string' || !key.startsWith('fipi:')) return false;
   return practiceFipiIndex().byGuid.get(key.slice(5).toLowerCase())?.answer_type === 'Краткий ответ';
 }
-async function publicFipiPractice(req, res) {
+function ogeTask(key) {
+  if (typeof key !== 'string' || !key.startsWith('oge:')) return null;
+  return practiceOgeIndex().byGuid.get(key.slice(4).toLowerCase());
+}
+function exactDecimal(answer) {
+  const value = answer.trim().replace(/−/g, '-').replace(',', '.');
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(value)) return null;
+  const [whole, fraction = ''] = value.replace(/^[+-]/, '').split('.');
+  const integer = whole.replace(/^0+(?=\d)/, '');
+  const tail = fraction.replace(/0+$/, '');
+  const sign = value.startsWith('-') && (integer !== '0' || tail) ? '-' : '';
+  return sign + integer + (tail ? '.' + tail : '');
+}
+function sameOgeAnswer(given, key, format) {
+  const answer = given.trim();
+  if (format === 'digits') return answer === key;
+  if (format === 'choice_set') return [...answer].sort().join('') === [...key].sort().join('');
+  const decimal = exactDecimal(answer);
+  return decimal !== null && decimal === exactDecimal(key);
+}
+async function publicFipiPractice(req, res, exam = 'ege') {
+  const isOge = exam === 'oge';
+  const eligible = isOge ? key => Boolean(ogeTask(key)?.answer_format) : isShortFipiKey;
   if (req.method === 'GET') {
     const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
-    return json(res, 200, {keys:Object.keys(answers).filter(isShortFipiKey), solved:[]});
+    return json(res, 200, {keys:Object.keys(answers).filter(eligible), solved:[]});
   }
   const {key, answer} = (await readJson(req, 4096)) || {};
   const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
-  if (!isShortFipiKey(key) || !Object.hasOwn(answers, key) ||
+  if (!eligible(key) || !Object.hasOwn(answers, key) ||
       typeof answer !== 'string' || !answer.trim() || answer.length > 120) {
     return json(res, 400, {error:'Проверьте задание и формат ответа.'});
   }
-  const correct = sameAnswer(answer, answers[key]);
+  const correct = isOge ? sameOgeAnswer(answer, answers[key], ogeTask(key).answer_format) : sameAnswer(answer, answers[key]);
   return json(res, 200, {correct, solved:correct});
 }
-async function practiceProgress(req, res, tok) {
-  const body = req.method === 'POST' ? await readJson(req) : null;
+async function practiceProgress(req, res, tok, exam) {
+  const body = req.method === 'POST' ? await readJson(req, 4096) : null;
   const link = Q.linkByTok.get(tok);
   if (!link) return json(res, 404, {error:'Ссылка не найдена.'});
   const sid = link.student_id;
-  const gids = new Set(groupsForStudent(sid).map(group => group.id));
-  if (!gids.size) return json(res, 404, {error:'Доступ к кабинету закрыт.'});
-  const advanced = usesAdvancedCollection(catalogsForGroups(gids));
+  const groups = groupsForStudent(sid);
+  if (!groups.length) return json(res, 404, {error:'Доступ к кабинету закрыт.'});
+  const catalogs = catalogsForGroups(new Set(groups.map(group => group.id)));
+  if (!practicePrograms(groups, catalogs).includes(exam)) return json(res, 403, {error:'Этот банк не подключён к кабинету.'});
+  const isOge = exam === 'oge';
+  const advanced = !isOge && usesAdvancedCollection(catalogs);
   const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
   const availableAdvanced = advanced ? new Set(advancedCollection().rows.map(task => 'advanced:' + task.id)) : new Set();
-  const keys = Object.keys(answers).filter(id => id.startsWith('fipi:') || availableAdvanced.has(id));
+  const keys = Object.keys(answers).filter(isOge ? id => Boolean(ogeTask(id)?.answer_format) :
+    id => id.startsWith('fipi:') || availableAdvanced.has(id));
   const progress = getDoc('practice', sid) || {};
   if (req.method === 'GET') return json(res, 200, {
     keys, solved:keys.filter(id => Boolean(progress[id]?.solvedAt)),
@@ -335,7 +362,7 @@ async function practiceProgress(req, res, tok) {
     return json(res, 400, {error:'Проверьте задание и формат ответа.'});
   }
   const previous = progress[body.key] || {};
-  const correct = sameAnswer(body.answer, answers[body.key]);
+  const correct = isOge ? sameOgeAnswer(body.answer, answers[body.key], ogeTask(body.key).answer_format) : sameAnswer(body.answer, answers[body.key]);
   const solvedAt = previous.solvedAt || (correct ? Date.now() : null);
   progress[body.key] = {attempts:(previous.attempts || 0) + 1, lastCorrect:correct, solvedAt};
   putDoc('practice', sid, progress);
@@ -575,11 +602,30 @@ function catalogsForGroups(gids) {
     .filter(c => (c.data.groups || []).some(id => gids.has(id)))
     .sort((a, b) => (a.data.order || 0) - (b.data.order || 0));
 }
+function namedPracticeProgram(name) {
+  const label = String(name || '');
+  if (/огэ|омикрон|omicron/i.test(label)) return 'oge';
+  if (/егэ|альфа|бет+а|alpha|beta/i.test(label)) return 'ege';
+  return null;
+}
+function practicePrograms(groups, catalogs) {
+  const selected = new Set();
+  const configured = getDoc('settings', 'scales')?.groups || {};
+  for (const group of groups) {
+    const assigned = catalogs.filter(catalog => (catalog.data.groups || []).includes(group.id))
+      .map(catalog => catalog.data.exam || namedPracticeProgram(catalog.data.name))
+      .filter(exam => exam === 'ege' || exam === 'oge');
+    const fallback = configured[group.id] === 'ege' || configured[group.id] === 'oge' ?
+      configured[group.id] : namedPracticeProgram(group.data.name);
+    for (const exam of assigned.length ? assigned : [fallback]) if (exam) selected.add(exam);
+  }
+  return selected.has('oge') ? (selected.has('ege') ? ['ege', 'oge'] : ['oge']) : ['ege'];
+}
 function usesAdvancedCollection(catalogs) {
   return catalogs.some(c => c.data.advancedCollection === true);
 }
 const EMPTY_ADVANCED = {rows:[], readImage:() => null};
-let bankCache = {id:null, collection:EMPTY_ADVANCED}, fipiIndex;
+let bankCache = {id:null, collection:EMPTY_ADVANCED}, fipiIndex, ogeIndex;
 function advancedCollection() {
   const id = getDoc('settings', PRACTICE_BANK)?.archiveId;
   if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return EMPTY_ADVANCED;
@@ -619,10 +665,21 @@ function practiceFipiIndex() {
   }
   return fipiIndex;
 }
-function parseFipiAnswers(text, index) {
-  let data;
-  try { data = JSON.parse(text); }
-  catch { throw invalid('Файл с ответами не удалось прочитать как JSON.'); }
+const OGE_PROJECT = 'DE0E276E497AB3784C3FC4CC20248DC0';
+function practiceOgeIndex() {
+  if (!ogeIndex) {
+    const js = fs.readFileSync(path.join(PUBLIC, 'static/oge-catalog/catalog-data.js'), 'utf8');
+    const data = JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1));
+    ogeIndex = {
+      project:data.project,
+      byGuid:new Map(data.tasks.map(row => [row.guid.toLowerCase(), {
+        guid:row.guid, id:row.id, answer_format:row.answer_format,
+      }])),
+    };
+  }
+  return ogeIndex;
+}
+function parseFipiAnswers(data, index, isOge) {
   if (!isPlain(data) || !Array.isArray(data.answers)) throw invalid('В JSON нужен список answers.');
   if (data.project != null && data.project !== index.project) throw invalid('Этот файл относится к другому банку ФИПИ.');
   if (data.count != null && data.count !== data.answers.length) throw invalid('Число записей в JSON не совпадает с count.');
@@ -631,10 +688,14 @@ function parseFipiAnswers(text, index) {
     const guid = typeof record?.guid === 'string' ? record.guid.trim().toLowerCase() : '';
     const row = index.byGuid.get(guid);
     if (!row) throw invalid('Запись ' + (i + 1) + ': guid не найден в каталоге ФИПИ.');
-    if (row.answer_type !== 'Краткий ответ') throw invalid('Запись ' + (i + 1) + ': задача ' + row.id + ' требует развёрнутого ответа.');
+    if (isOge ? !row.answer_format : row.answer_type !== 'Краткий ответ') throw invalid('Запись ' + (i + 1) + ': задача ' + row.id + ' требует развёрнутого ответа.');
     const answer = typeof record.answer === 'string' || Number.isFinite(record.answer) ? String(record.answer).trim() : '';
     if (!answer || answer.length > 150) throw invalid('Запись ' + (i + 1) + ': проверьте ответ.');
-    const key = 'fipi:' + row.guid;
+    if (isOge && (row.answer_format === 'number' ? exactDecimal(answer) === null :
+      !/^\d+$/.test(answer) || (row.answer_format === 'choice_set' && new Set(answer).size !== answer.length))) {
+      throw invalid('Запись ' + (i + 1) + ': формат ответа не соответствует карточке ' + row.id + '.');
+    }
+    const key = (isOge ? 'oge:' : 'fipi:') + row.guid;
     if (Object.hasOwn(pending, key)) throw invalid('Запись ' + (i + 1) + ': повторяющийся guid.');
     pending[key] = answer;
   }
@@ -658,9 +719,15 @@ function parseTextAnswers(text, fipiCodes) {
   return pending;
 }
 function putPracticeAnswers(text) {
-  const index = practiceFipiIndex();
   const source = text.replace(/^\uFEFF/, '').trim();
-  const pending = source.startsWith('{') ? parseFipiAnswers(source, index) : parseTextAnswers(source, index.byCode);
+  let pending;
+  if (source.startsWith('{')) {
+    let data;
+    try { data = JSON.parse(source); }
+    catch { throw invalid('Файл с ответами не удалось прочитать как JSON.'); }
+    const isOge = data?.project === OGE_PROJECT;
+    pending = parseFipiAnswers(data, isOge ? practiceOgeIndex() : practiceFipiIndex(), isOge);
+  } else pending = parseTextAnswers(source, practiceFipiIndex().byCode);
   const current = getDoc('settings', PRACTICE_BANK) || {};
   putDoc('settings', PRACTICE_BANK, {...current, answers:{...current.answers, ...pending}});
   return practiceBankSummary();
@@ -683,6 +750,7 @@ function studentPayload(tok) {
     if (typeof message === 'string' && message.trim()) announcements.push({ group: group.data.name, text: message });
   }
   const gids = new Set(groups.map(g => g.id));
+  const catalogs = catalogsForGroups(gids);
   const raw = allDocs('lessons').map(l => Object.assign({ id: l.id }, l.data)).filter(l => gids.has(l.groupId));
   // среднее по группе: среднее из процентов всех учеников этих групп
   const mates = new Set();
@@ -712,11 +780,12 @@ function studentPayload(tok) {
     student: { id: sid, name: me.name, paidUntil: isPaymentDate(paymentDate) ? paymentDate : null },
     announcements,
     groups: groups.map(g => ({ id: g.id, name: g.data.name })),
+    practicePrograms: practicePrograms(groups, catalogs),
     variants: allDocs('variants')
       .filter(v => (v.data.groups || []).some(id => gids.has(id)))
       .map(v => publicVariant(v.id, v.data, sid, gids))
       .sort((a, b) => b.set.localeCompare(a.set, 'ru', { numeric: true }) || a.title.localeCompare(b.title, 'ru', { numeric: true }) || a.order - b.order),
-    catalogs: catalogsForGroups(gids).map(c => ({ id: c.id, name: c.data.name || 'Задания', tasks: (c.data.tasks || []).map(t => ({
+    catalogs: catalogs.map(c => ({ id: c.id, name: c.data.name || 'Задания', tasks: (c.data.tasks || []).map(t => ({
       n: String(t.n || ''), title: t.title || '', materials: t.materials || [], practice: t.practice || [], full: Array.isArray(t.full) ? t.full : [] })) })),
     lessons, groupAvg: avg, groupAvgByMonth: avgByMonth, scales: publicScales(),
   };
@@ -896,7 +965,9 @@ async function handle(req, res) {
     return send(res, 200, 'ok', { 'Content-Type': 'text/plain', 'Cache-Control':'no-store' });
   }
   if (p === PRACTICE_PATH && (m === 'GET' || m === 'HEAD')) return practicePage(res);
+  if (p === OGE_PRACTICE_PATH && (m === 'GET' || m === 'HEAD')) return practicePage(res, 'oge');
   if (p === '/api/fipi-practice' && (m === 'GET' || m === 'POST')) return publicFipiPractice(req, res);
+  if (p === '/api/oge-practice' && (m === 'GET' || m === 'POST')) return publicFipiPractice(req, res, 'oge');
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
     const f = path.normalize(path.join(PUBLIC, p));
     if (!f.startsWith(path.join(PUBLIC, 'static'))) return send(res, 404, '');
@@ -934,7 +1005,8 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if ((p === '/t' || p === '/t/') && m === 'GET') return isTeacher(req) ? page(res, 'teacher.html') : redirect(res, '/login');
-  if (p === '/t/practice' && m === 'GET') return isTeacher(req) ? practicePage(res) : redirect(res, '/login');
+  if (p === '/t/practice' && m === 'GET') return isTeacher(req) ?
+    practicePage(res, url.searchParams.get('exam') === 'oge' ? 'oge' : 'ege') : redirect(res, '/login');
   if ((mm = /^\/t\/practice-media\/(\d{2}-\d{3}-(?:a|dz)\.webp)$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
     const image = isTeacher(req) && advancedCollection().readImage(mm[1]);
     if (!image) return send(res, 404, '', {'Cache-Control':'no-store'});
@@ -944,10 +1016,16 @@ async function handle(req, res) {
   if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})(\/practice)?\/?$/.exec(p)) && m === 'GET') {
     const row = Q.linkByTok.get(mm[1]);
     if (!row) return page(res, 'notfound.html');
-    if (mm[2] && !groupsForStudent(row.student_id).length) return page(res, 'notfound.html');
+    let exam;
+    if (mm[2]) {
+      const groups = groupsForStudent(row.student_id);
+      if (!groups.length) return page(res, 'notfound.html');
+      const programs = practicePrograms(groups, catalogsForGroups(new Set(groups.map(group => group.id))));
+      exam = programs.includes(url.searchParams.get('exam')) ? url.searchParams.get('exam') : programs[0];
+    }
     res.setHeader('Set-Cookie', 'journal_files=' + fileCredential(mm[1]) + '; Path=/student-files/' +
       row.student_id + '/; HttpOnly; SameSite=Lax' + (isHttps(req) ? '; Secure' : ''));
-    return mm[2] ? practicePage(res) : page(res, 'student.html');
+    return mm[2] ? practicePage(res, exam) : page(res, 'student.html');
   }
   if ((mm = /^\/student-files\/([\w-]{1,64})\/advanced\/(\d{2}-\d{3}-(?:a|dz)\.webp)$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
     const sid = mm[1];
@@ -972,7 +1050,7 @@ async function handle(req, res) {
     return studentApi(req, res, mm[1], mm[2]);
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice-progress$/.exec(p)) && (m === 'GET' || m === 'POST')) {
-    return practiceProgress(req, res, mm[1]);
+    return practiceProgress(req, res, mm[1], url.searchParams.get('exam') === 'oge' ? 'oge' : 'ege');
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice$/.exec(p)) && m === 'GET') {
     const row = Q.linkByTok.get(mm[1]);
