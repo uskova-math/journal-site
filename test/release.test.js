@@ -45,6 +45,7 @@ test('public landing, catalog and protected journal are reachable', async t => {
   const html = await landing.text();
   assert.match(html, /href="\/login">Вход для преподавателя/u);
   assert.match(html, /href="\/static\/ege-catalog\/index\.html">ЕГЭ профиль/u);
+  assert.match(html, /href="\/static\/oge-catalog\/index\.html">ОГЭ/u);
   const catalog = await app.request('/static/ege-catalog/index.html');
   assert.equal(catalog.status, 200);
   assert.match(catalog.headers.get('content-security-policy'), /script-src 'self'/);
@@ -56,6 +57,73 @@ test('public landing, catalog and protected journal are reachable', async t => {
   const journal = await app.request('/t/', {redirect:'manual'});
   assert.equal(journal.status, 302);
   assert.equal(journal.headers.get('location'), '/login');
+});
+test('ОГЭ uses its own group access, shared conditions and answer formats', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-oge-'));
+  const password = crypto.randomUUID();
+  setPassword(dir, password);
+  const app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
+  const headers = {Cookie:login.headers.get('set-cookie').split(';')[0], 'X-Journal':'1'};
+  const send = (url, body, access={}, method='POST') =>
+    app.request(url, {method, headers:{...access,'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const read = async response => {
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  await read(await send('/api/docs/groups/g-oge',{name:'Омикрон',students:[{id:'pupil',name:'ОГЭ'},{id:'both',name:'Both'}]},headers,'PUT'));
+  await read(await send('/api/docs/groups/g-ege',{name:'Альфа',students:[{id:'ege',name:'ЕГЭ'},{id:'both',name:'Both'}]},headers,'PUT'));
+  await read(await send('/api/docs/groups/g-legacy',{name:'Школьники',students:[{id:'default',name:'Other'}]},headers,'PUT'));
+  await read(await send('/api/docs/groups/g-opaque',{name:'Группа',students:[{id:'marked',name:'Marked'}]},headers,'PUT'));
+  await read(await send('/api/docs/catalogs/c-oge',{name:'Математика',exam:'oge',groups:['g-opaque'],tasks:[]},headers,'PUT'));
+  const link = async id => (await read(await app.request('/api/links/'+id, {method:'POST',headers}))).token;
+  const pupil = await link('pupil'), ege = await link('ege'), both = await link('both');
+  for (const [token, expected] of [[pupil,['oge']],[ege,['ege']],[both,['ege','oge']],
+    [await link('default'),['ege']],[await link('marked'),['oge']]]) {
+    assert.deepEqual((await read(await app.request('/api/s/'+token))).practicePrograms, expected);
+  }
+  const publicPage = await app.request('/static/oge-catalog/index.html');
+  assert.match(await publicPage.text(), /data-exam="oge"/);
+  assert.match(publicPage.headers.get('content-security-policy'), /script-src 'self'/);
+  assert.match(await (await app.request('/s/'+pupil+'/practice?embedded=1')).text(), /data-exam="oge"/);
+  assert.match(await (await app.request('/s/'+ege+'/practice?embedded=1&exam=oge')).text(), /<base href="\/static\/ege-catalog\/">/);
+
+  const data = await (await app.request('/static/oge-catalog/catalog-data.js')).text();
+  const bank = JSON.parse(data.slice(data.indexOf('{'), data.lastIndexOf('}') + 1));
+  assert.equal(bank.tasks.length, 3884);
+  assert.equal(bank.scenarios.length, 38);
+  assert.ok(bank.tasks.every(task => !Object.hasOwn(task, 'answer')));
+  const fixture = Object.fromEntries(['number','digits','choice_set'].map(format =>
+    [format, bank.tasks.find(task => task.answer_format === format)]));
+  const answerKeys = {
+    project:bank.project, count:3, answers:[
+      {guid:fixture.number.guid.toLowerCase(), answer:'-42.375'},
+      {guid:fixture.digits.guid, answer:'031'},
+      {guid:fixture.choice_set.guid, answer:'134'},
+    ],
+  };
+  await read(await send('/api/practice-bank/answers', {text:JSON.stringify(answerKeys)}, headers));
+  const publicUrl='/api/oge-practice';
+  const progressUrl='/api/s/'+pupil+'/practice-progress?exam=oge';
+  const bankKeys=(await read(await app.request(publicUrl))).keys;
+  assert.equal(bankKeys.length, 3);
+  for (const [fmt, value, correct] of [
+    ['number','-42,375',true],['number','-42.3750',true],['number','-42.37499999999',false],
+    ['digits','031',true],['digits','31',false],['digits','013',false],
+    ['choice_set','413',true],['choice_set','1433',false],
+  ]) {
+    const key='oge:'+fixture[fmt].guid;
+    const result=await read(await send(publicUrl,{key,answer:value}));
+    assert.equal(result.correct,correct);
+  }
+  const key='oge:'+fixture.number.guid;
+  assert.equal((await send('/api/fipi-practice',{key,answer:'-42.375'})).status,400);
+  assert.equal((await send('/api/s/'+ege+'/practice-progress?exam=oge',{key,answer:'-42.375'})).status,403);
+  assert.equal((await read(await send(progressUrl,{key,answer:'-42,375'}))).correct,true);
+  assert.deepEqual((await read(await app.request(progressUrl))).solved,[key]);
+  assert.deepEqual((await read(await app.request(publicUrl))).solved,[]);
+  assert.deepEqual((await read(await app.request('/api/s/'+both+'/practice-progress?exam=oge'))).solved,[]);
 });
 test('variant retries keep earlier results and the first score; bank files stay within assigned groups', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-practice-'));

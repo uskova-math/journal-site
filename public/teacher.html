@@ -2352,6 +2352,7 @@ function newCatalog(kind){
   var tpl=CAT_TPL[kind], ref=S.db.collection("catalogs").doc();
   var cat={id:ref.id,name:tpl?tpl.name:"Новый каталог",order:S.cats.length,groups:[],
     tasks:(tpl?tpl.tasks:[]).map(function(t){return {id:rid(),n:t[0],title:t[1],materials:[],practice:[]};})};
+  if(kind==="ege"||kind==="oge")cat.exam=kind;
   S.cats.push(cat); CT.cur=cat.id; saveCat(cat); render();
 }
 function practiceBankPanel(){
@@ -2363,8 +2364,9 @@ function practiceBankPanel(){
       '<input type="file" id="practice-archive" accept=".zip,application/zip" hidden'+(CT.bankBusy?' disabled':'')+'>'+
       '<label class="btn ghost" for="practice-answers">Загрузить ответы</label>'+
       '<input type="file" id="practice-answers" accept=".json,.csv,.txt,application/json,text/plain,text/csv" hidden'+(CT.bankBusy?' disabled':'')+'>'+
-      '<a class="btn ghost" href="/t/practice" target="_blank" rel="noopener">Предпросмотр каталога</a></div>'+
-    '<p class="hint">Для ФИПИ можно загрузить JSON с ответами по guid. Для CSV и TXT укажите «код;ответ» на каждой строке.</p>'+
+      '<a class="btn ghost" href="/t/practice" target="_blank" rel="noopener">Каталог ЕГЭ</a>'+
+      '<a class="btn ghost" href="/t/practice?exam=oge" target="_blank" rel="noopener">Каталог ОГЭ</a></div>'+
+    '<p class="hint">Для ФИПИ ЕГЭ и ОГЭ можно загрузить JSON с ответами по guid. Для ЕГЭ в CSV и TXT укажите «код;ответ» на каждой строке.</p>'+
     (CT.bankMessage?'<p role="status" class="pg-msg">'+esc(CT.bankMessage)+'</p>':'')+'</section>';
 }
 function refreshPracticeBank(){

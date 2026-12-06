@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/static/oge-catalog/">
+  <title>ОГЭ по математике · Банк заданий HelenMath</title>
+  <link rel="icon" type="image/png" href="/static/helenmath/HelenMath-icon.png">
+  <link rel="stylesheet" href="/static/ege-catalog/catalog.css?v=20261205-math">
+  <link rel="stylesheet" href="catalog.css?v=1">
+  <script defer src="catalog-data.js?v=1"></script>
+  <script defer src="catalog.js?v=1"></script>
+  <script defer src="/static/ege-catalog/student-practice.js?v=20261206"></script>
+</head>
+<body data-exam="oge">
+<main>
+  <header>
+    <p><a id="practice-home" href="/"><span class="wordmark">Helen<span>Math</span></span></a> · ОГЭ · <a href="https://oge.fipi.ru/bank/index.php?proj=DE0E276E497AB3784C3FC4CC20248DC0">Открытый банк ФИПИ</a></p>
+    <h1>ОГЭ по математике</h1>
+    <p id="summary"></p>
+    <p id="practice-progress" role="status" hidden></p>
+    <p id="practice-preview-note" hidden>Автопроверка появится после загрузки ответов преподавателем.</p>
+  </header>
+  <div class="modes" role="group" aria-label="Режим работы">
+    <button id="browse" type="button" aria-pressed="true">Каталог</button>
+    <button id="train" type="button" aria-pressed="false">Тренировка</button>
+    <a id="materials-mode" hidden>Материалы</a>
+  </div>
+  <div class="filters">
+    <label id="position-field">Задания<select id="position">
+      <option value="">Весь банк</option>
+      <option value="practical">Практические № 1–5</option>
+      <option value="1">№ 1</option><option value="2">№ 2</option><option value="3">№ 3</option>
+      <option value="4">№ 4</option><option value="5">№ 5</option>
+      <option value="other">Остальные задания</option>
+    </select></label>
+    <label>Сюжет для № 1–5<select id="scenario"><option value="">Все сюжеты</option></select></label>
+    <label id="topic-field">Тема ФИПИ<select id="topic"><option value="">Все темы</option></select></label>
+    <label id="query-field">Код или текст<input id="query" type="search" placeholder="Например, F2EFEB" autocomplete="off"></label>
+    <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state">
+      <option value="all">Показывать все</option><option value="unsolved">Только нерешённые</option><option value="solved">Только решённые</option>
+    </select></label>
+  </div>
+  <form class="training" id="setup" hidden>
+    <label>Как собрать тренировку<select id="strategy">
+      <option value="sample">Случайные задания</option><option value="set">Комплект № 1–5</option>
+    </select></label>
+    <label id="amount-field">Сколько заданий<input id="amount" type="number" value="5" min="1" max="40" step="1" required></label>
+    <button class="primary" type="submit">Собрать тренировку</button>
+  </form>
+  <div class="toolbar"><strong id="count" aria-live="polite"></strong></div>
+  <nav class="catalog-pages" aria-label="Страницы каталога сверху" hidden><label>Страница <select data-page></select></label><div class="actions"><button type="button" data-prev>Назад</button><button type="button" data-next>Далее</button></div></nav>
+  <section id="list" aria-label="Задания"></section>
+  <nav class="catalog-pages" aria-label="Страницы каталога снизу" hidden><label>Страница <select data-page></select></label><div class="actions"><button type="button" data-prev>Назад</button><button type="button" data-next>Далее</button></div></nav>
+</main>
+</body>
+</html>

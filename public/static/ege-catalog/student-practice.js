@@ -1,8 +1,9 @@
 (() => {
   const student = /^\/s\/([\w-]{10,64})\/practice\/?$/.exec(location.pathname);
   const teacher = location.pathname === "/t/practice";
+  const oge = document.body.dataset.exam === "oge";
   if (!student && !teacher) {
-    loadProgress("/api/fipi-practice", false);
+    loadProgress(oge ? "/api/oge-practice" : "/api/fipi-practice", false);
     return;
   }
 
@@ -27,6 +28,10 @@
       if (height > 0) frame.style.height = height + "px";
     });
     observer.observe(main);
+  }
+  if (oge) {
+    loadProgress(student ? api + "/practice-progress?exam=oge" : "/api/oge-practice", Boolean(student));
+    return;
   }
   const status = document.getElementById("advanced-status");
   status.textContent = "Загружаются продвинутые задания…";

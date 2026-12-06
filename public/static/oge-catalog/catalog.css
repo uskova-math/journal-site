@@ -1,0 +1,13 @@
+.oge-card h2{margin:0;font:700 19px/1.3 "Source Sans 3","Segoe UI",sans-serif}
+.oge-card .origin{font-size:14px;color:var(--muted);margin:4px 0 0}
+.oge-card .origin a{color:inherit}
+.oge-scenario{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0;background:var(--wash)}
+.oge-scenario summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.oge-scenario .statement{margin-bottom:3px}
+.oge-card img,.oge-scenario img{object-fit:contain}
+.oge-card td,.oge-scenario td{vertical-align:middle}
+.oge-scenario .statement table[border="0"]{width:auto}
+@media(max-width:620px){
+  .oge-card .statement table[border="0"] tr,.oge-scenario .statement table[border="0"] tr{display:table-row}
+  .oge-card .statement table[border="0"] td,.oge-scenario .statement table[border="0"] td{display:table-cell}
+}
