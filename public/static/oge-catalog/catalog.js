@@ -5,7 +5,16 @@
   const byGuid = new Map(bank.tasks.map(task => [task.guid, task]));
   const scenarios = new Map(bank.scenarios.map(scenario => [scenario.guid, scenario]));
   const pagers = [...document.querySelectorAll(".catalog-pages")];
-  const positions = [1, 2, 3, 4, 5];
+  const practicalPositions = [1, 2, 3, 4, 5];
+  const positionTitles = {
+    6:"Дроби и вычисления", 7:"Числа на координатной прямой", 8:"Степени и корни",
+    9:"Уравнения", 10:"Теория вероятностей", 11:"Графики функций", 12:"Расчёты по формулам",
+    13:"Неравенства", 14:"Прогрессии", 15:"Треугольники", 16:"Окружность",
+    17:"Четырёхугольники", 18:"Фигуры на клетчатой бумаге", 19:"Верные утверждения",
+    20:"Алгебраические задачи", 21:"Текстовые задачи", 22:"Построение графиков",
+    23:"Геометрия · вычисления", 24:"Геометрия · доказательство", 25:"Сложная геометрия",
+  };
+  const ordered = [...bank.tasks].sort((a,b) => a.exam_number - b.exam_number);
   const pageSize = 8;
   const keyFor = task => "oge:" + task.guid;
   const wordIndex = new Map();
@@ -77,7 +86,7 @@
     const article = node("article", null, "oge-card");
     article.dataset.taskId = keyFor(task);
     const scenario = scenarios.get(task.scenario_guid);
-    const title = scenario ? "№ " + task.exam_number + " · " + scenario.topic : "Задание ОГЭ";
+    const title = "№ " + task.exam_number + " · " + (scenario?.topic ?? positionTitles[task.exam_number]);
     const origin = node("p", null, "origin");
     const link = node("a", "Код ФИПИ " + task.id);
     link.href = "https://oge.fipi.ru/bank/index.php?proj=" + bank.project + "&qid=" + task.id;
@@ -112,10 +121,10 @@
   function filteredTasks() {
     const position = $("position").value;
     const topic = $("topic").value;
-    const scenario = $("scenario").value;
+    const scenario = Number(position) > 5 ? "" : $("scenario").value;
     const query = normalized($("query").value);
-    return bank.tasks.filter(task =>
-      (!position || position === "practical" && task.exam_number || position === "other" && !task.exam_number || position === String(task.exam_number)) &&
+    return ordered.filter(task =>
+      (!position || (position === "practical" ? Boolean(task.scenario_guid) : position === String(task.exam_number))) &&
       (!scenario || scenarios.get(task.scenario_guid)?.topic === scenario) &&
       (!topic || task.topic_codes.some(code => code === topic || code.startsWith(topic + "."))) &&
       (!query || words(task).includes(query)) && matchesState(task));
@@ -171,7 +180,7 @@
     if ($("strategy").value === "set") {
       const topic = $("scenario").value;
       const choices = bank.scenarios.filter(group => group.complete && (!topic || group.topic === topic))
-        .map(group => ({group, slots:positions.map(position =>
+        .map(group => ({group, slots:practicalPositions.map(position =>
           group.slots[position].map(guid => byGuid.get(guid)).filter(task => canCheck(task) && matchesState(task))
         )})).filter(({slots}) => slots.every(slot => slot.length));
       const picked = randomItem(choices);
@@ -186,6 +195,7 @@
     return {tasks:pool.slice(0, amount)};
   }
   function refreshFilters() {
+    $("scenario-field").hidden = !(training && $("strategy").value === "set") && Number($("position").value) > 5;
     page = 1;
     draw = null;
     render();
@@ -204,6 +214,10 @@
     training = next;
     $("practice-state").value = training ? "unsolved" : "all";
     updateMode();
+  }
+  for (const position of practicalPositions) $("position").add(new Option("№ " + position, position));
+  for (const [position, title] of Object.entries(positionTitles)) {
+    $("position").add(new Option("№ " + position + " · " + title, position));
   }
   for (const topic of [...new Set(bank.scenarios.map(scenario => scenario.topic))].sort((a,b) => a.localeCompare(b,"ru"))) {
     $("scenario").add(new Option(topic, topic));

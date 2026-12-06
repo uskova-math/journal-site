@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="/static/helenmath/HelenMath-icon.png">
   <link rel="stylesheet" href="/static/ege-catalog/catalog.css?v=20261205-math">
   <link rel="stylesheet" href="catalog.css?v=1">
-  <script defer src="catalog-data.js?v=1"></script>
-  <script defer src="catalog.js?v=1"></script>
+  <script defer src="catalog-data.js?v=2"></script>
+  <script defer src="catalog.js?v=2"></script>
   <script defer src="/static/ege-catalog/student-practice.js?v=20261206"></script>
 </head>
 <body data-exam="oge">
@@ -27,14 +27,11 @@
     <a id="materials-mode" hidden>Материалы</a>
   </div>
   <div class="filters">
-    <label id="position-field">Задания<select id="position">
-      <option value="">Весь банк</option>
+    <label id="position-field">Номер задания ОГЭ<select id="position">
+      <option value="">Все номера</option>
       <option value="practical">Практические № 1–5</option>
-      <option value="1">№ 1</option><option value="2">№ 2</option><option value="3">№ 3</option>
-      <option value="4">№ 4</option><option value="5">№ 5</option>
-      <option value="other">Остальные задания</option>
     </select></label>
-    <label>Сюжет для № 1–5<select id="scenario"><option value="">Все сюжеты</option></select></label>
+    <label id="scenario-field">Сюжет для № 1–5<select id="scenario"><option value="">Все сюжеты</option></select></label>
     <label id="topic-field">Тема ФИПИ<select id="topic"><option value="">Все темы</option></select></label>
     <label id="query-field">Код или текст<input id="query" type="search" placeholder="Например, F2EFEB" autocomplete="off"></label>
     <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state">
