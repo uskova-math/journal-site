@@ -18,14 +18,10 @@
   const ordered = [...bank.tasks].sort((a,b) => a.exam_number - b.exam_number);
   const pageSize = 8;
   const keyFor = task => "oge:" + task.guid;
-  function taskType(task) {
-    const scenario = scenarios.get(task.scenario_guid);
-    return scenario ? task.exam_number + ":" + scenario.topic : taskTypes.get(task.id.toUpperCase()) ?? task.guid;
-  }
   function groupByType(tasks) {
     const groups = new Map();
     for (const task of tasks) {
-      const type = taskType(task);
+      const type = taskTypes.get(task.id.toUpperCase()) ?? task.guid;
       if (!groups.has(type)) groups.set(type, []);
       groups.get(type).push(task);
     }
