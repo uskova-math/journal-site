@@ -102,8 +102,13 @@ test('ОГЭ uses its own group access, shared conditions and answer formats', a
   assert.equal(types.status, 200);
   const sandbox = {window:{}};
   vm.runInNewContext(await types.text(), sandbox);
-  const typed = Array.from(sandbox.window.HelenMathOgeTypes.flat()).sort();
-  assert.deepEqual(typed, bank.tasks.filter(task => task.exam_number >= 6).map(task => task.id.toUpperCase()).sort());
+  const taskTypes = sandbox.window.HelenMathOgeTypes;
+  assert.deepEqual(Array.from(taskTypes.flat()).sort(), bank.tasks.map(task => task.id.toUpperCase()).sort());
+  const typeOf = code => taskTypes.findIndex(group => group.includes(code));
+  assert.equal(typeOf('47661F'), typeOf('800087')); // Annual mobile plan costs.
+  assert.equal(typeOf('8DDF65'), typeOf('9A1C92')); // Best home internet plan.
+  assert.notEqual(typeOf('47661F'), typeOf('8DDF65'));
+  assert.notEqual(typeOf('7C9302'), typeOf('3208D4')); // Washing machines and internet plans.
   const fixture = Object.fromEntries(['number','digits','choice_set'].map(format =>
     [format, bank.tasks.find(task => task.answer_format === format)]));
   const answerKeys = {
