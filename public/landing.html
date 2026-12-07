@@ -26,10 +26,11 @@ nav a:hover{text-decoration:underline}
 .button:hover{background:var(--purple)}
 .outline{background:transparent;color:var(--ink);border:1px solid var(--ink)}
 .outline:hover{background:var(--lilac)}
-.hero{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,.78fr);column-gap:clamp(28px,5vw,64px);row-gap:24px;padding:clamp(44px,5vw,68px) 0 46px}
-.hero-copy{align-self:end;min-width:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,.78fr);column-gap:clamp(28px,5vw,64px);row-gap:24px;padding:clamp(36px,4.6vw,62px) 0 46px}
+.hero-copy{align-self:start;min-width:0}
 .eyebrow{font-weight:700;color:var(--berry);letter-spacing:.025em;font-size:15px;margin:0 0 12px}
-.teaching::before{content:" · "}
+.hero-identity{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px;margin-bottom:14px;color:var(--berry);font-size:clamp(16px,1.45vw,19px);font-weight:450;line-height:1.35}
+.hero-identity strong{font-size:clamp(22px,2.1vw,28px);font-weight:600}
 h1,h2,h3,p,figure{margin:0}
 h1,h2{font-family:Georgia,serif;font-weight:500;text-wrap:balance}
 h1{font-size:clamp(43px,5.9vw,81px);line-height:1.06;letter-spacing:-.025em}
@@ -37,12 +38,12 @@ h1 em{font-weight:normal;color:var(--berry)}
 h2{font-size:clamp(34px,4.5vw,56px);line-height:1.12;letter-spacing:normal}
 h3{font-size:23px;line-height:1.25;letter-spacing:normal}
 p + p{margin-top:12px}
-.intro{margin-top:20px;max-width:52ch;color:var(--muted);font-size:clamp(17px,1.55vw,19px);line-height:1.55}
+.intro{margin-top:20px;max-width:56ch;color:var(--muted);font-size:clamp(17px,1.55vw,19px);line-height:1.55}
 .actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:26px}
 .hero-actions{grid-column:1;grid-row:2;align-self:center;margin:0}
 .portrait{grid-column:2;grid-row:1 / span 2;display:grid;grid-template-rows:subgrid;padding-right:12px;min-width:0}
 .portrait-stage{position:relative;isolation:isolate}
-.hero .portrait-stage{align-self:end}
+.hero .portrait-stage{align-self:center}
 .portrait-stage::before{content:"";position:absolute;inset:0;background:#ce9fe4;border-radius:4px 34% 4px 34%;transform:translate(3%,3%);z-index:-1}
 .portrait img{height:clamp(330px,39vw,460px);object-fit:cover;object-position:center;border-radius:4px 34% 4px 34%;background:var(--lilac)}
 .portrait figcaption{align-self:center;color:var(--ink);text-align:center;font-weight:650;line-height:1.35}
@@ -89,14 +90,14 @@ p + p{margin-top:12px}
 .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:clamp(23px,4vw,46px)}
 .split > div > p + p{margin-top:15px}
 .dark{background:var(--ink);color:white}
-.dark .eyebrow{color:#f4c3e5}
+.dark .platform-kicker{color:#f4c3e5;font-size:clamp(20px,2.1vw,25px);font-weight:550;line-height:1.3;margin-bottom:12px}
 .dark p{color:#f2eafa}
 .dashboard-anchor{min-width:0;scroll-margin-top:calc(var(--section-padding) + var(--anchor-gap))}
 .dashboard{color:var(--ink);background:var(--paper);padding:20px;border-radius:15px;box-shadow:0 18px 45px #0003}
 .dashboard small{display:block;color:var(--muted);font-size:14px;line-height:1.45}
 .dashboard p{color:var(--ink)}
 .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:15px 0}
-.tabs button{font:inherit;font-size:14px;line-height:1.3;min-height:44px;color:var(--ink);background:white;border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer}
+.tabs button{font:inherit;font-size:14px;line-height:1.3;min-height:44px;color:var(--ink);background:white;border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;text-wrap:balance}
 .tabs button[aria-pressed="true"]{background:var(--lilac);border-color:var(--purple)}
 .dashboard h3 + small{margin-top:5px}
 .dashboard > p{margin-top:13px}
@@ -116,16 +117,34 @@ p + p{margin-top:12px}
 .document{display:flex;flex-direction:column;gap:8px;text-decoration:none;border:1px solid var(--line);border-radius:11px;background:white;padding:10px;font-size:15px;font-weight:600;scroll-snap-align:start}
 .document:hover{text-decoration:underline}
 .document img{height:142px;object-fit:contain;background:var(--paper);border-radius:5px}
-.group-card{display:grid;grid-template-rows:subgrid;grid-row:span 4;row-gap:8px}
-.group-card h3 + .eyebrow,.group-card .actions{margin:0}
-.group-card .eyebrow + p{margin-top:5px}
+.schedule-note{color:var(--muted);font-size:15px}
+.schedule-week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:24px 0 18px}
+.schedule-day{display:grid;grid-template-rows:subgrid;grid-row:span 5;gap:8px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--paper);min-width:0}
+.schedule-day h3{grid-row:1;font-size:clamp(15px,1.6vw,18px);font-weight:650;padding:1px 2px 6px}
+.schedule-slot{display:grid;align-content:start;gap:3px;min-width:0;padding:9px 10px 10px;border-radius:8px;background:var(--lilac);border-left:3px solid var(--purple);line-height:1.3}
+.schedule-slot time{font-weight:650;font-variant-numeric:tabular-nums}
+.schedule-slot strong{font-size:16px;font-weight:650}
+.schedule-slot small{color:var(--muted);font-size:13px;line-height:1.35}
+.schedule-slot.oge{background:#e8edff;border-color:#485dc4}
+.schedule-slot.individual{background:var(--pink);border-color:var(--berry)}
+@media(min-width:851px){
+  .schedule-slot:has(time[datetime="16:15"]){grid-row:2}
+  .schedule-slot:has(time[datetime="17:00"]){grid-row:3}
+  .schedule-slot:has(time[datetime="17:30"]){grid-row:4}
+  .schedule-slot:has(time[datetime="19:00"]){grid-row:5}
+}
+.schedule-contact{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .result-card{display:grid;grid-template-rows:subgrid;grid-row:span 2;row-gap:10px}
 .section-period{display:block;color:var(--berry);margin-top:8px;font:650 clamp(15px,2.1vw,19px)/1.35 var(--text-font);letter-spacing:0}
 .reviews{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:13px 22px;margin-top:18px}
 .review-links{display:flex;flex-wrap:wrap;gap:8px 20px}
 .review-links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 #results{padding-bottom:clamp(34px,4vw,56px)}
-#about{border-top:1px solid var(--line)}
+.about-name{margin-top:11px;font-size:clamp(18px,2vw,24px);font-weight:550;line-height:1.3}
+@media(max-width:850px){
+  .schedule-week{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .schedule-day{grid-row:auto;grid-template-rows:none;grid-auto-rows:max-content;align-content:start}
+}
 #contact .actions{margin-top:21px}
 .trial-points{padding-left:1.3em;margin:13px 0}
 .trial-points li + li{margin-top:5px}
@@ -167,7 +186,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   nav a{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
   .hero,.split,.grid{grid-template-columns:minmax(0,1fr)}
   .hero{row-gap:19px;padding:28px 0 26px}
-  .hero-copy .eyebrow{margin-bottom:9px;line-height:1.4}
+  .hero-identity{margin-bottom:10px}
   h1{font-size:clamp(36px,8.8vw,57px)}
   .intro{margin-top:13px;font-size:16px;line-height:1.5}
   .hero-actions{grid-column:auto;grid-row:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -181,9 +200,8 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   .facts span{font-size:14px}
   .grid{gap:13px;margin-top:18px}
   .card{padding:18px}
-  .program-card,.group-card,.result-card{grid-row:auto;grid-template-rows:auto}
-  .group-card{row-gap:8px}
-  .group-card .actions,.group-card .button,#contact .actions .button{width:100%}
+  .program-card,.result-card{grid-row:auto;grid-template-rows:auto}
+  #contact .actions .button{width:100%}
   .reviews{align-items:flex-start}
   .review-links{display:grid;gap:0}
   .dashboard-anchor{scroll-margin-top:var(--anchor-gap)}
@@ -193,8 +211,10 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
 }
 @media(max-width:580px){.hero-actions{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:490px){
-  .hero .eyebrow .teaching{display:block;color:var(--muted);font-weight:500}
-  .teaching::before{content:none}
+  .hero-identity{display:grid}
+  .schedule-week{grid-template-columns:minmax(0,1fr);margin-top:18px}
+  .schedule-slot{grid-template-columns:3.3em minmax(0,1fr);column-gap:9px;align-items:baseline}
+  .schedule-slot small{grid-column:2}
 }
 @media(max-width:365px){nav{column-gap:2px}}
 @media(prefers-reduced-motion:reduce){
@@ -208,7 +228,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   <div class="wrap nav">
     <a class="logo" href="#top">Helen<span>Math</span></a>
     <nav aria-label="Разделы страницы">
-      <a href="#classes">Занятия</a><a href="#free-practice">Практика</a><a href="#results">Результаты</a><a href="#about">Обо мне</a>
+      <a href="#about">Обо мне</a><a href="#classes">Занятия</a><a href="#results">Результаты</a><a href="#free-practice">Практика</a>
     </nav>
     <a class="button outline" href="#student">Ученикам</a>
   </div>
@@ -217,11 +237,11 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   <div class="wrap">
     <section class="hero" aria-labelledby="headline">
       <div class="hero-copy">
-        <p class="eyebrow">Елена Ускова <span class="teaching">преподаю математику с 2016&nbsp;года</span></p>
+        <p class="hero-identity"><strong>Елена Ускова</strong> <span>преподаю математику с 2016&nbsp;года</span></p>
         <h1 id="headline">Математика без зубрёжки <em>и перегрузки</em></h1>
-        <p class="intro">Готовлю к ОГЭ и профильному ЕГЭ в группах, где каждый решает задачи и получает обратную связь. Индивидуально занимаюсь олимпиадами и поступлением в математические школы.</p>
+        <p class="intro">Я всегда любила математику. Окончила физико-математический лицей «Вторая школа» и физфак МГУ. В 11 классе была призёром олимпиад по математике. Сейчас помогаю школьникам поверить в свои силы, подготовиться к экзаменам и поступить в сильные школы Москвы.</p>
       </div>
-      <div class="actions hero-actions"><a class="button" href="#groups">Посмотреть группы</a><a class="button outline" href="#contact">Бесплатный пробный урок</a></div>
+      <div class="actions hero-actions"><a class="button" href="#groups">Посмотреть расписание</a><a class="button outline" href="#contact">Бесплатный пробный урок</a></div>
       <figure class="portrait">
         <div class="portrait-stage">
           <img src="/static/helenmath/HelenMath-portrait-430.jpg"
@@ -235,9 +255,33 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
     </section>
     <div class="facts">
       <div><strong>300+</strong><span>учеников всего</span></div>
-      <div><strong>100+</strong><span>учеников на ОГЭ</span></div>
-      <div><strong>50+</strong><span>учеников на профильном ЕГЭ</span></div>
+      <div><strong>100+</strong><span>учеников сдали ОГЭ</span></div>
+      <div><strong>50+</strong><span>учеников сдали ЕГЭ профмат</span></div>
     </div>
+    <section class="section" id="about">
+      <div class="split">
+        <div><h2>Обо мне</h2><p class="about-name">Елена Александровна Ускова</p></div>
+        <div><p>Работала в школе «Протон» и в школе № 1133 по системе развивающего обучения.</p><p>На занятиях мне важно, чтобы ученик мог сам объяснить, почему выбрал этот способ решения. Если вопрос появился между уроками, его можно задать и разобрать.</p></div>
+      </div>
+      <section class="documents" aria-labelledby="documents-title">
+        <div class="document-header">
+          <h3 id="documents-title">Дипломы, сертификаты, удостоверения</h3>
+          <div class="document-controls">
+            <button id="documents-prev" type="button" aria-label="Листать документы влево" aria-controls="document-grid" disabled>‹</button>
+            <button id="documents-next" type="button" aria-label="Листать документы вправо" aria-controls="document-grid">›</button>
+          </div>
+        </div>
+        <div class="document-grid" id="document-grid">
+          <a class="document" href="/static/helenmath/HelenMath-diploma.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-diploma.jpg" alt="" loading="lazy">Диплом МГУ · 2019</a>
+          <a class="document" href="/static/helenmath/HelenMath-cpm.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cpm.jpg" alt="" loading="lazy">ЦПМ · «Математическая вертикаль»</a>
+          <a class="document" href="/static/helenmath/HelenMath-mcko-2024.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-mcko-2024.jpg" alt="" loading="lazy">МЦКО · высокий уровень, 2024</a>
+          <a class="document" href="/static/helenmath/HelenMath-foxford-oge.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-oge.jpg" alt="" loading="lazy">Фоксфорд · подготовка к ОГЭ, 2022</a>
+          <a class="document" href="/static/helenmath/HelenMath-foxford-ege.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-ege.jpg" alt="" loading="lazy">Фоксфорд · подготовка к профильному ЕГЭ, 2023</a>
+          <a class="document" href="/static/helenmath/HelenMath-foxford-oge-2021.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-oge-2021.jpg" alt="" loading="lazy">Фоксфорд · подготовка к ОГЭ, 2021</a>
+          <a class="document" href="/static/helenmath/HelenMath-foxford-ege-2021.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-ege-2021.jpg" alt="" loading="lazy">Фоксфорд · методика подготовки к профильному ЕГЭ, 2021</a>
+        </div>
+      </section>
+    </section>
     <section class="section" id="classes">
       <h2>С чем я работаю</h2>
       <div class="grid">
@@ -256,46 +300,37 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   </div>
   <section class="section soft">
     <div class="wrap split">
-      <h2>В группе каждый решает задачи самостоятельно</h2>
-      <div><p>Большую часть урока ребята решают задачи. Я смотрю, как каждый рассуждает, помогаю там, где возникла трудность, и даю обратную связь. Можно ошибиться, задать вопрос и попробовать ещё раз.</p><p><strong>Основную практическую работу мы выполняем на занятиях.</strong> Домашнего задания ровно столько, сколько нужно для закрепления навыка, — без многочасовых однотипных упражнений.</p></div>
-    </div>
-  </section>
-  <section class="section free-practice" id="free-practice" aria-labelledby="free-practice-title">
-    <div class="wrap split">
+      <h2>Методика групповых занятий</h2>
       <div>
-        <h2 id="free-practice-title">Решайте задачи ФИПИ бесплатно</h2>
-        <p>Выбирайте задачи по темам и проверяйте ответы в банках ОГЭ и профильного ЕГЭ.</p>
-      </div>
-      <div class="free-practice-actions">
-        <a class="button" href="/static/ege-catalog/index.html">ЕГЭ профиль</a>
-        <a class="button outline" href="/static/oge-catalog/index.html">ОГЭ</a>
+        <p>Я предпочитаю готовить к ОГЭ по математике и ЕГЭ по профильной математике в мини-группах (5–6 человек). За годы преподавания я выстроила программу, в которой каждая новая тема опирается на то, что мы уже прошли. Пропущенное занятие можно посмотреть в записи.</p>
+        <p>Большую часть урока мы решаем задачи. Каждый работает самостоятельно, пишет на общей доске, отвечает на вопросы и получает от меня обратную связь. Домашние задания помогают закрепить то, что мы разобрали на уроке.</p>
       </div>
     </div>
   </section>
   <section class="section dark" id="practice">
     <div class="wrap split">
       <div>
-        <p class="eyebrow">Платформа HelenMath</p>
+        <p class="platform-kicker">Платформа HelenMath</p>
         <h2>Материалы уроков, практика и прогресс</h2>
         <ul class="platform-features">
           <li><strong>Повторить урок</strong> Открыть записи с доски, ссылки на видеозаписи занятий и шпаргалки к каждому заданию ОГЭ и ЕГЭ.</li>
           <li><strong>Сдать домашнюю работу</strong> Отправить решения и получить от меня обратную связь текстом или голосовым сообщением.</li>
           <li><strong>Решить вариант и проверить прогресс</strong> Пройти вариант, сопоставимый по сложности с реальным экзаменом, и увидеть результаты и динамику по попыткам. Статистика обновляется автоматически.</li>
-          <li><strong>Потренировать отдельное задание</strong> Для дополнительной «нарешки» в кабинете есть ссылки на тренажёр заданий ОГЭ и ЕГЭ с автоматической проверкой.</li>
+          <li><strong>Потренировать отдельное задание</strong> Выбрать нужный номер или тему в банке заданий прямо в личном кабинете. Краткие ответы проверяются автоматически.</li>
         </ul>
       </div>
       <div class="dashboard-anchor" id="student">
         <div class="dashboard">
           <h3>Личный кабинет ученика</h3><small>Снимки кабинета с демонстрационными данными</small>
           <div class="tabs" aria-label="Экраны демонстрации">
-            <button type="button" aria-pressed="true" aria-controls="panel-materials">Материалы</button>
+            <button type="button" aria-pressed="true" aria-controls="panel-materials">Материалы с занятий</button>
             <button type="button" aria-pressed="false" aria-controls="panel-home">Домашние работы</button>
-            <button type="button" aria-pressed="false" aria-controls="panel-variant">Варианты</button>
+            <button type="button" aria-pressed="false" aria-controls="panel-bank">Банк заданий</button>
             <button type="button" aria-pressed="false" aria-controls="panel-stats">Статистика</button>
           </div>
           <div id="panel-materials"><a class="cabinet-shot" href="/static/helenmath/HelenMath-cabinet-lesson.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cabinet-lesson.jpg" alt="Урок с записью, конспектом и ответом преподавателя" loading="lazy"><span>Открыть снимок урока</span></a></div>
           <div id="panel-home" hidden><a class="cabinet-shot" href="/static/helenmath/HelenMath-cabinet-homework.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cabinet-homework.jpg" alt="Домашнее задание и отправка решения" loading="lazy"><span>Открыть снимок домашней работы</span></a></div>
-          <div id="panel-variant" hidden><a class="cabinet-shot" href="/static/helenmath/HelenMath-cabinet-variants.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cabinet-variants.jpg" alt="Список тренировочных вариантов и результаты попыток" loading="lazy"><span>Открыть снимок вариантов</span></a></div>
+          <div id="panel-bank" hidden><a class="cabinet-shot" href="/static/helenmath/HelenMath-cabinet-bank.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cabinet-bank.jpg" alt="Банк заданий в личном кабинете с вкладкой тренировки и фильтром по номеру" loading="lazy"><span>Открыть снимок банка заданий</span></a></div>
           <div id="panel-stats" hidden><a class="cabinet-shot" href="/static/helenmath/HelenMath-cabinet-stats.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cabinet-stats.jpg" alt="Посещаемость, сдача домашних работ и результаты по вариантам" loading="lazy"><span>Открыть снимок статистики</span></a></div>
           <p><small>Уже занимаетесь? Откройте свою персональную ссылку.</small></p>
         </div>
@@ -319,38 +354,37 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
         </div>
       </div>
     </section>
-    <section class="section" id="about">
-      <div class="split">
-        <div><p class="eyebrow">Обо мне</p><h2>Елена Александровна Ускова</h2></div>
-        <div><p>Я окончила лицей «Вторая школа» и физический факультет МГУ. Работала в школе «Протон» и в школе № 1133 по системе развивающего обучения.</p><p>На занятиях мне важно, чтобы ученик мог сам объяснить, почему выбрал этот способ решения. Если вопрос появился между уроками, его можно задать и разобрать.</p></div>
-      </div>
-      <section class="documents" aria-labelledby="documents-title">
-        <div class="document-header">
-          <h3 id="documents-title">Диплом и сертификаты</h3>
-          <div class="document-controls">
-            <button id="documents-prev" type="button" aria-label="Листать сертификаты влево" aria-controls="document-grid" disabled>‹</button>
-            <button id="documents-next" type="button" aria-label="Листать сертификаты вправо" aria-controls="document-grid">›</button>
-          </div>
-        </div>
-        <div class="document-grid" id="document-grid">
-          <a class="document" href="/static/helenmath/HelenMath-diploma.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-diploma.jpg" alt="" loading="lazy">Диплом МГУ · 2019</a>
-          <a class="document" href="/static/helenmath/HelenMath-cpm.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-cpm.jpg" alt="" loading="lazy">ЦПМ · «Математическая вертикаль»</a>
-          <a class="document" href="/static/helenmath/HelenMath-mcko-2024.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-mcko-2024.jpg" alt="" loading="lazy">МЦКО · высокий уровень, 2024</a>
-          <a class="document" href="/static/helenmath/HelenMath-foxford-oge.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-oge.jpg" alt="" loading="lazy">Фоксфорд · подготовка к ОГЭ, 2022</a>
-          <a class="document" href="/static/helenmath/HelenMath-foxford-ege.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-ege.jpg" alt="" loading="lazy">Фоксфорд · подготовка к профильному ЕГЭ, 2023</a>
-          <a class="document" href="/static/helenmath/HelenMath-foxford-oge-2021.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-oge-2021.jpg" alt="" loading="lazy">Фоксфорд · подготовка к ОГЭ, 2021</a>
-          <a class="document" href="/static/helenmath/HelenMath-foxford-ege-2021.jpg" target="_blank" rel="noopener"><img src="/static/helenmath/HelenMath-foxford-ege-2021.jpg" alt="" loading="lazy">Фоксфорд · методика подготовки к профильному ЕГЭ, 2021</a>
-        </div>
-      </section>
-    </section>
   </div>
-  <section class="section soft" id="groups">
+  <section class="section soft" id="groups" aria-labelledby="schedule-title">
     <div class="wrap">
-      <h2>Группы по подготовке к экзаменам</h2>
-      <div class="grid">
-        <article class="card group-card"><h3>ОГЭ по математике</h3><p class="eyebrow">9 класс</p><p>Расписание, стоимость и наличие мест можно уточнить в сообщении.</p><div class="actions"><a class="button outline" href="#contact">Уточнить условия</a></div></article>
-        <article class="card group-card"><h3>ЕГЭ по профильной математике</h3><p class="eyebrow">11 класс</p><p>Расписание, стоимость и наличие мест можно уточнить в сообщении.</p><div class="actions"><a class="button outline" href="#contact">Уточнить условия</a></div></article>
+      <h2 id="schedule-title">Расписание занятий</h2>
+      <p class="schedule-note">Время московское</p>
+      <div class="schedule-week">
+        <div class="schedule-day">
+          <h3>Понедельник</h3>
+          <div class="schedule-slot"><time datetime="16:15">16:15</time><strong>Альфа</strong><small>ЕГЭ профмат</small></div>
+          <div class="schedule-slot"><time datetime="17:30">17:30</time><strong>Бета</strong><small>ЕГЭ профмат</small></div>
+        </div>
+        <div class="schedule-day">
+          <h3>Вторник</h3>
+          <div class="schedule-slot oge"><time datetime="17:00">17:00</time><strong>Омикрон</strong><small>ОГЭ по математике</small></div>
+        </div>
+        <div class="schedule-day">
+          <h3>Среда</h3>
+          <div class="schedule-slot individual"><time datetime="17:00">17:00</time><strong>Индивидуальное занятие</strong><small>Свободное окно</small></div>
+        </div>
+        <div class="schedule-day">
+          <h3>Четверг</h3>
+          <div class="schedule-slot"><time datetime="16:15">16:15</time><strong>Альфа</strong><small>ЕГЭ профмат</small></div>
+          <div class="schedule-slot"><time datetime="17:30">17:30</time><strong>Бета</strong><small>ЕГЭ профмат</small></div>
+          <div class="schedule-slot individual"><time datetime="19:00">19:00</time><strong>Индивидуальное занятие</strong><small>Свободное окно</small></div>
+        </div>
+        <div class="schedule-day">
+          <h3>Пятница</h3>
+          <div class="schedule-slot oge"><time datetime="17:00">17:00</time><strong>Омикрон</strong><small>ОГЭ по математике</small></div>
+        </div>
       </div>
+      <a class="textlink schedule-contact" href="#contact">Уточнить стоимость и наличие мест</a>
     </div>
   </section>
   <section class="section wrap split" id="contact">
@@ -369,6 +403,18 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
     </div>
     <div class="card"><h3>Математика между уроками</h3><p>Заметки о математике и материалы для подготовки.</p><p><a class="textlink" href="https://t.me/helen_math">Открыть канал о математике</a></p></div>
   </section>
+  <section class="section free-practice" id="free-practice" aria-labelledby="free-practice-title">
+    <div class="wrap split">
+      <div>
+        <h2 id="free-practice-title">Решайте задачи ФИПИ бесплатно</h2>
+        <p>Выбирайте задачи по темам и проверяйте ответы в банках ОГЭ и профильного ЕГЭ.</p>
+      </div>
+      <div class="free-practice-actions">
+        <a class="button" href="/static/ege-catalog/index.html">ЕГЭ профиль</a>
+        <a class="button outline" href="/static/oge-catalog/index.html">ОГЭ</a>
+      </div>
+    </div>
+  </section>
 </main>
 <footer><div class="wrap"><span>HelenMath · Елена Ускова</span><a href="/login">Вход для преподавателя</a><a href="#top">К началу страницы</a></div></footer>
 <a class="back-top" href="#top" aria-label="Наверх страницы" inert><span class="back-top-icon" aria-hidden="true"></span></a>
@@ -386,7 +432,7 @@ updateBackTop();
 if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   const revealTargets = document.querySelectorAll(
     "#classes .card, .section.soft .split > *, #free-practice .split > *, #practice .split > :first-child, #practice .dashboard, " +
-    "#results .card, #about .split > *, #about .documents, #groups .card, #contact > *"
+    "#results .card, #about .split > *, #about .documents, #contact > *"
   );
   const revealOnScroll = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
