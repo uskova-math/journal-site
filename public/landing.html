@@ -163,7 +163,7 @@ p + p{margin-top:12px}
 .review-links{display:flex;flex-wrap:wrap;gap:8px 20px}
 .review-links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 #results{padding-bottom:clamp(34px,4vw,56px)}
-.about-kicker{color:var(--berry);font-size:clamp(17px,1.6vw,20px);font-weight:550;margin-bottom:8px}
+.about-kicker{color:var(--berry);font-size:clamp(17px,1.6vw,20px);font-weight:550;line-height:1.35;margin-bottom:8px}
 .about-title{font-size:clamp(34px,3.8vw,48px);letter-spacing:-.02em;text-wrap:wrap}
 .about-title span{display:block}
 .about-intro p.about-note{max-width:43ch;color:var(--muted)}
@@ -173,6 +173,10 @@ p + p{margin-top:12px}
 .about-timeline li::before{content:"";position:absolute;left:0;top:.52em;width:9px;height:9px;border-radius:50%;background:var(--berry)}
 .about-timeline li:not(:last-child)::after{content:"";position:absolute;left:4px;top:calc(.52em + 9px);bottom:-25px;border-left:1px solid var(--line)}
 .about-timeline .dates{display:block;color:var(--berry);font-size:14px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;margin-bottom:2px}
+@media(min-width:701px){
+  #about{padding-top:clamp(34px,3.8vw,48px)}
+  .about-timeline{padding-top:4px}
+}
 #contact .actions{margin-top:21px}
 .trial-points{padding-left:1.3em;margin:13px 0}
 .trial-points li + li{margin-top:5px}
@@ -288,9 +292,9 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
       <div><strong>50+</strong><span>учеников сдали ЕГЭ профмат</span></div>
     </div>
     <section class="section" id="about" aria-labelledby="about-title">
+      <p class="about-kicker">Обо мне</p>
       <div class="split">
         <div class="about-intro">
-          <p class="about-kicker">Обо мне</p>
           <h2 class="about-title" id="about-title">Елена Александровна <span>Ускова</span></h2>
           <p class="about-note">На занятиях мне важно, чтобы ученик мог сам объяснить, почему выбрал этот способ решения. Если вопрос появился между уроками, его можно задать и разобрать.</p>
         </div>
