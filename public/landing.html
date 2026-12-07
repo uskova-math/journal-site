@@ -118,9 +118,10 @@ p + p{margin-top:12px}
 .document:hover{text-decoration:underline}
 .document img{height:142px;object-fit:contain;background:var(--paper);border-radius:5px}
 .schedule-note{color:var(--muted);font-size:15px}
-.schedule-week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:24px 0 18px}
-.schedule-day{display:grid;grid-template-rows:subgrid;grid-row:span 5;gap:8px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--paper);min-width:0}
-.schedule-day h3{grid-row:1;font-size:clamp(15px,1.6vw,18px);font-weight:650;padding:1px 2px 6px}
+.schedule-week{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:24px 0 18px}
+.schedule-hours{display:none}
+.schedule-day{display:grid;align-content:start;gap:8px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--paper);min-width:0}
+.schedule-day h3{font-size:clamp(15px,1.6vw,18px);font-weight:650;padding:1px 2px 6px}
 .schedule-slot{display:grid;align-content:start;gap:3px;min-width:0;padding:9px 10px 10px;border-radius:8px;background:var(--lilac);border-left:3px solid var(--purple);line-height:1.3}
 .schedule-slot time{font-weight:650;font-variant-numeric:tabular-nums}
 .schedule-slot strong{font-size:16px;font-weight:650}
@@ -128,10 +129,30 @@ p + p{margin-top:12px}
 .schedule-slot.oge{background:#e8edff;border-color:#485dc4}
 .schedule-slot.individual{background:var(--pink);border-color:var(--berry)}
 @media(min-width:851px){
-  .schedule-slot:has(time[datetime="16:15"]){grid-row:2}
-  .schedule-slot:has(time[datetime="17:00"]){grid-row:3}
-  .schedule-slot:has(time[datetime="17:30"]){grid-row:4}
-  .schedule-slot:has(time[datetime="19:00"]){grid-row:5}
+  .schedule-week{
+    --quarter-hour:24px;
+    --half-hour:calc(2 * var(--quarter-hour));
+    grid-template-columns:55px repeat(5,minmax(0,1fr));
+    grid-template-rows:auto repeat(16,var(--quarter-hour));
+    background:var(--paper);border:1px solid var(--line);border-radius:13px;gap:0;padding-bottom:8px;overflow:hidden
+  }
+  .schedule-hours{display:grid;grid-column:1;grid-row:2 / -1;grid-auto-rows:var(--half-hour);color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .schedule-hours time{justify-self:end;align-self:start;padding-right:9px;line-height:1;transform:translateY(-50%)}
+  .schedule-day{grid-row:1 / -1;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;border:0;border-left:1px solid var(--line);border-radius:0}
+  .schedule-day h3{grid-area:1 / 1;padding:13px 10px 14px}
+  .schedule-day::before{
+    content:"";grid-area:2 / 1 / -1;
+    background:
+      repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px var(--half-hour)),
+      repeating-linear-gradient(to bottom,#ded7ef55 0 1px,transparent 1px var(--quarter-hour))
+  }
+  .schedule-slot{grid-column:1;z-index:1;align-self:start;margin-inline:7px;padding:6px 8px;gap:2px}
+  .schedule-slot strong{font-size:clamp(14px,1.3vw,16px);overflow-wrap:anywhere}
+  /* The first time row is 16:00. Each following row starts 15 minutes later. */
+  .schedule-slot:has(time[datetime="16:15"]){grid-row:3 / span 4}
+  .schedule-slot:has(time[datetime="17:00"]){grid-row:6 / span 4}
+  .schedule-slot:has(time[datetime="17:30"]){grid-row:8 / span 4}
+  .schedule-slot:has(time[datetime="19:00"]){grid-row:14 / span 4}
 }
 .schedule-contact{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .result-card{display:grid;grid-template-rows:subgrid;grid-row:span 2;row-gap:10px}
@@ -140,11 +161,16 @@ p + p{margin-top:12px}
 .review-links{display:flex;flex-wrap:wrap;gap:8px 20px}
 .review-links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 #results{padding-bottom:clamp(34px,4vw,56px)}
-.about-name{margin-top:11px;font-size:clamp(18px,2vw,24px);font-weight:550;line-height:1.3}
-@media(max-width:850px){
-  .schedule-week{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .schedule-day{grid-row:auto;grid-template-rows:none;grid-auto-rows:max-content;align-content:start}
-}
+.about-kicker{color:var(--berry);font-size:clamp(17px,1.6vw,20px);font-weight:550;margin-bottom:8px}
+.about-title{font-size:clamp(34px,3.8vw,48px);letter-spacing:-.02em;text-wrap:wrap}
+.about-title span{display:block}
+.about-intro p.about-note{max-width:43ch;color:var(--muted)}
+.about-timeline{margin:0;padding:0;list-style:none}
+.about-timeline li{position:relative;padding-left:23px}
+.about-timeline li + li{margin-top:15px}
+.about-timeline li::before{content:"";position:absolute;left:0;top:.52em;width:9px;height:9px;border-radius:50%;background:var(--berry)}
+.about-timeline li:not(:last-child)::after{content:"";position:absolute;left:4px;top:calc(.52em + 9px);bottom:-25px;border-left:1px solid var(--line)}
+.about-timeline .dates{display:block;color:var(--berry);font-size:14px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;margin-bottom:2px}
 #contact .actions{margin-top:21px}
 .trial-points{padding-left:1.3em;margin:13px 0}
 .trial-points li + li{margin-top:5px}
@@ -258,10 +284,19 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
       <div><strong>100+</strong><span>учеников сдали ОГЭ</span></div>
       <div><strong>50+</strong><span>учеников сдали ЕГЭ профмат</span></div>
     </div>
-    <section class="section" id="about">
+    <section class="section" id="about" aria-labelledby="about-title">
       <div class="split">
-        <div><h2>Обо мне</h2><p class="about-name">Елена Александровна Ускова</p></div>
-        <div><p>Работала в школе «Протон» и в школе № 1133 по системе развивающего обучения.</p><p>На занятиях мне важно, чтобы ученик мог сам объяснить, почему выбрал этот способ решения. Если вопрос появился между уроками, его можно задать и разобрать.</p></div>
+        <div class="about-intro">
+          <p class="about-kicker">Обо мне</p>
+          <h2 class="about-title" id="about-title">Елена Александровна <span>Ускова</span></h2>
+          <p class="about-note">На занятиях мне важно, чтобы ученик мог сам объяснить, почему выбрал этот способ решения. Если вопрос появился между уроками, его можно задать и разобрать.</p>
+        </div>
+        <ol class="about-timeline" aria-label="Образование и опыт">
+          <li><span class="dates">С <time datetime="2016">2016</time> года</span>Даю частные уроки по математике</li>
+          <li><time class="dates" datetime="2019">2019</time>Диплом бакалавра физфака МГУ</li>
+          <li><span class="dates"><time datetime="2021">2021</time>–<time datetime="2022">2022</time></span>Учитель в школе № 1133 по системе развивающего обучения</li>
+          <li><span class="dates"><time datetime="2022">2022</time>–<time datetime="2023">2023</time></span>Учитель в образовательном центре «Протон»</li>
+        </ol>
       </div>
       <section class="documents" aria-labelledby="documents-title">
         <div class="document-header">
@@ -287,13 +322,13 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
       <div class="grid">
         <article class="card soft program-card">
           <p class="eyebrow">В группах</p>
-          <div class="program"><h3>ОГЭ по математике</h3><p>Закрываем пробелы, разбираем задания экзамена и тренируем те темы, которые мешают выйти на нужную оценку.</p></div>
+          <div class="program"><h3>ОГЭ по математике</h3><p>Закрываем пробелы, разбираем задания экзамена и тренируем те темы, которые мешают выйти на нужную оценку</p></div>
           <div class="program"><h3>ЕГЭ по профильной математике</h3><p>Строим план, исходя из стартового уровня и цели ученика. Изучаем необходимые темы и разбираем лайфхаки для решения разных типов задач ФИПИ.</p></div>
         </article>
         <article class="card rose program-card">
           <p class="eyebrow">Индивидуально</p>
           <div class="program"><h3>Олимпиады по математике</h3><p>Занятия для 5–10 классов. Ищем разные способы решения и учимся доказывать свои идеи.</p></div>
-          <div class="program"><h3>Поступление в матшколы</h3><p>Знакомимся с форматом вступительных испытаний, решаем варианты и изучаем темы углублённой математики, которые нужны для поступления.</p></div>
+          <div class="program"><h3>Поступление в матшколы</h3><p>Знакомимся с форматом вступительных испытаний, решаем варианты и изучаем темы углублённой математики, которые нужны для поступления</p></div>
         </article>
       </div>
     </section>
@@ -313,8 +348,8 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
         <p class="platform-kicker">Платформа HelenMath</p>
         <h2>Материалы уроков, практика и прогресс</h2>
         <ul class="platform-features">
-          <li><strong>Повторить урок</strong> Открыть записи с доски, ссылки на видеозаписи занятий и шпаргалки к каждому заданию ОГЭ и ЕГЭ.</li>
-          <li><strong>Сдать домашнюю работу</strong> Отправить решения и получить от меня обратную связь текстом или голосовым сообщением.</li>
+          <li><strong>Повторить урок</strong> Открыть записи с доски, ссылки на видеозаписи занятий и шпаргалки к каждому заданию ОГЭ и ЕГЭ</li>
+          <li><strong>Сдать домашнюю работу</strong> Отправить решения и получить от меня обратную связь текстом или голосовым сообщением</li>
           <li><strong>Решить вариант и проверить прогресс</strong> Пройти вариант, сопоставимый по сложности с реальным экзаменом, и увидеть результаты и динамику по попыткам. Статистика обновляется автоматически.</li>
           <li><strong>Потренировать отдельное задание</strong> Выбрать нужный номер или тему в банке заданий прямо в личном кабинете. Краткие ответы проверяются автоматически.</li>
         </ul>
@@ -342,9 +377,9 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
       <h2>Результаты учеников <span class="section-period">в 2025–2026 учебном году</span></h2>
       <p class="lead result-intro">У каждого своя цель. Кто-то хочет преодолеть порог или получить четвёрку, кто-то готовится к высокому баллу или поступлению.</p>
       <div class="grid three">
-        <article class="card result-card"><h3>ОГЭ</h3><div><p class="scores">28, 27, 27, 26 и 23 из 31</p><p>Ребята, пришедшие с тройкой, за полгода вышли на уверенную четвёрку.</p></div></article>
-        <article class="card result-card"><h3>ЕГЭ по профильной математике</h3><div><p class="scores">96, 94, 88, 80, 76 и 74</p><p>Среди результатов — рост на 30–60 баллов от стартовой точки и уверенное преодоление порога.</p></div></article>
-        <article class="card result-card"><h3>Поступление</h3><div><p>Лицей НИУ ВШЭ, лицей при МИФИ, «Вторая школа», ЛИТ и другие школы Москвы.</p></div></article>
+        <article class="card result-card"><h3>ОГЭ</h3><div><p class="scores">28, 27, 27, 26 и 23 из 31</p><p>Ребята, пришедшие с тройкой, за полгода вышли на уверенную четвёрку</p></div></article>
+        <article class="card result-card"><h3>ЕГЭ по профильной математике</h3><div><p class="scores">96, 94, 88, 80, 76 и 74</p><p>Среди результатов — рост на 30–60 баллов от стартовой точки и уверенное преодоление порога</p></div></article>
+        <article class="card result-card"><h3>Поступление</h3><div><p>Лицей НИУ ВШЭ, лицей при МИФИ, «Вторая школа», ЛИТ и другие школы Москвы</p></div></article>
       </div>
       <div class="card rose reviews">
         <h3>Отзывы учеников и родителей</h3>
@@ -358,8 +393,14 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   <section class="section soft" id="groups" aria-labelledby="schedule-title">
     <div class="wrap">
       <h2 id="schedule-title">Расписание занятий</h2>
-      <p class="schedule-note">Время московское</p>
+      <p class="schedule-note">Начало занятий по московскому времени</p>
       <div class="schedule-week">
+        <div class="schedule-hours" aria-hidden="true">
+          <time datetime="16:00">16:00</time><time datetime="16:30">16:30</time>
+          <time datetime="17:00">17:00</time><time datetime="17:30">17:30</time>
+          <time datetime="18:00">18:00</time><time datetime="18:30">18:30</time>
+          <time datetime="19:00">19:00</time><time datetime="19:30">19:30</time>
+        </div>
         <div class="schedule-day">
           <h3>Понедельник</h3>
           <div class="schedule-slot"><time datetime="16:15">16:15</time><strong>Альфа</strong><small>ЕГЭ профмат</small></div>
@@ -391,23 +432,23 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
     <div>
       <h2>Бесплатный пробный урок</h2>
       <ul class="trial-points">
-        <li>Определим текущий уровень и обсудим цель подготовки.</li>
-        <li>Решим несколько задач и разберём мои приёмы решения.</li>
-        <li>Подберём удобный график занятий.</li>
+        <li>Определим текущий уровень и обсудим цель подготовки</li>
+        <li>Решим несколько задач и разберём мои приёмы решения</li>
+        <li>Подберём удобный график занятий</li>
       </ul>
-      <p>После пробного урока по профильному ЕГЭ можно выбрать подарок: «Маршрут на 70» или материал «Сложный теорвер».</p>
+      <p>После пробного урока по профильному ЕГЭ можно выбрать подарок: «Маршрут на 70» или материал «Сложный теорвер»</p>
       <div class="actions">
         <a class="button" href="https://t.me/HELENMATH">Написать в Telegram</a>
         <a class="button outline" href="https://max.ru/u/f9LHodD0cOJlKkGkIMFWJ0JSVuXU6tUhdGfam3fkSW2rNDQG01t2khcaJ9s">Написать в MAX</a>
       </div>
     </div>
-    <div class="card"><h3>Математика между уроками</h3><p>Заметки о математике и материалы для подготовки.</p><p><a class="textlink" href="https://t.me/helen_math">Открыть канал о математике</a></p></div>
+    <div class="card"><h3>Математика между уроками</h3><p>Заметки о математике и материалы для подготовки</p><p><a class="textlink" href="https://t.me/helen_math">Открыть канал о математике</a></p></div>
   </section>
   <section class="section free-practice" id="free-practice" aria-labelledby="free-practice-title">
     <div class="wrap split">
       <div>
         <h2 id="free-practice-title">Решайте задачи ФИПИ бесплатно</h2>
-        <p>Выбирайте задачи по темам и проверяйте ответы в банках ОГЭ и профильного ЕГЭ.</p>
+        <p>Выбирайте задачи по темам и проверяйте ответы в банках ОГЭ и профильного ЕГЭ</p>
       </div>
       <div class="free-practice-actions">
         <a class="button" href="/static/ege-catalog/index.html">ЕГЭ профиль</a>
