@@ -56,13 +56,8 @@
   function answerForm(task) {
     const key = keyFor(task);
     const form = node("form", null, "answer-form");
-    const label = node("label", "Ваш ответ");
     const input = node("input");
-    input.autocomplete = "off";
     input.inputMode = task.answer_format === "number" ? "decimal" : "numeric";
-    input.maxLength = 120;
-    input.required = true;
-    label.append(input);
     const button = node("button", "Проверить", "primary");
     button.type = "submit";
     const status = node("p", null, "answer-status");
@@ -71,7 +66,7 @@
       status.textContent = "✓ Решено";
       status.classList.add("correct");
     }
-    form.append(label, button, status);
+    form.append(window.HelenMathAnswer.createField(input), button, status);
     form.onsubmit = async event => {
       event.preventDefault();
       if (button.disabled || !input.value.trim()) return;
