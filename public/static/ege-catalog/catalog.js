@@ -178,7 +178,6 @@
   function answerForm(task) {
     const form = node("form", null, "answer-form");
     const input = node("input");
-    input.inputMode = "decimal";
     const button = node("button", "Проверить", "primary");
     button.type = "submit";
     const status = node("p", null, "answer-status");
