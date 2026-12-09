@@ -1,0 +1,10 @@
+practice-stats{display:block;margin-top:12px}
+practice-stats p{margin:8px 0}
+practice-stats table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+practice-stats caption{text-align:left;font-weight:700;color:var(--ink);padding:14px 0 5px}
+practice-stats th,practice-stats td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+practice-stats th:first-child{text-align:left}
+practice-stats thead{color:var(--muted)}
+practice-stats tfoot{font-weight:700}
+.practice-pupil{display:flex;align-items:center;gap:8px;margin-top:10px}
+.practice-pupil select{max-width:100%;min-width:0}
