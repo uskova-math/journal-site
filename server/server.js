@@ -368,6 +368,29 @@ async function practiceProgress(req, res, tok, exam) {
   putDoc('practice', sid, progress);
   return json(res, 200, {correct, solved:Boolean(solvedAt)});
 }
+function practiceStats(sid) {
+  const rows = new Map();
+  for (const [key, record] of Object.entries(getDoc('practice', sid) || {})) {
+    if (!record || !Number.isInteger(record.attempts) || record.attempts < 1) continue;
+    const [source, id] = key.split(':');
+    let number;
+    if (source === 'fipi') number = practiceFipiIndex().byGuid.get(id.toLowerCase())?.exam_number;
+    else if (source === 'oge') number = ogeTask(key)?.exam_number;
+    else if (source === 'advanced') {
+      // The archive importer validates this ID format. Old results survive archive replacement.
+      const match = /^pif-(\d{2})-\d{3}-(?:a|dz)$/.exec(id);
+      if (match) number = Number(match[1]);
+    } else continue;
+    const position = Number.isInteger(number) && number > 0 ? number : null;
+    const group = source + ':' + position;
+    if (!rows.has(group)) rows.set(group, {source, number:position, tried:0, solved:0, attempts:0});
+    const row = rows.get(group);
+    row.tried++;
+    if (record.solvedAt) row.solved++;
+    row.attempts += record.attempts;
+  }
+  return [...rows.values()].sort((a,b) => (a.number ?? Infinity) - (b.number ?? Infinity));
+}
 function variantFor(vid, gids) {
   const v = ID_RE.test(vid) ? getDoc('variants', vid) : null;
   if (!v || !(v.groups || []).some(id => gids.has(id))) return null;
@@ -673,7 +696,7 @@ function practiceOgeIndex() {
     ogeIndex = {
       project:data.project,
       byGuid:new Map(data.tasks.map(row => [row.guid.toLowerCase(), {
-        guid:row.guid, id:row.id, answer_format:row.answer_format,
+        guid:row.guid, id:row.id, answer_format:row.answer_format, exam_number:row.exam_number,
       }])),
     };
   }
@@ -1052,6 +1075,11 @@ async function handle(req, res) {
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice-progress$/.exec(p)) && (m === 'GET' || m === 'POST')) {
     return practiceProgress(req, res, mm[1], url.searchParams.get('exam') === 'oge' ? 'oge' : 'ege');
   }
+  if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice-stats$/.exec(p)) && m === 'GET') {
+    const link = Q.linkByTok.get(mm[1]);
+    if (!link || !groupsForStudent(link.student_id).length) return json(res, 404, {error:'Кабинет недоступен.'});
+    return json(res, 200, practiceStats(link.student_id));
+  }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice$/.exec(p)) && m === 'GET') {
     const row = Q.linkByTok.get(mm[1]);
     if (!row) return json(res, 404, { error: 'Ссылка не найдена.' });
@@ -1074,6 +1102,9 @@ async function handle(req, res) {
     if (!isTeacher(req)) return json(res, 401, { error: 'Нужно войти.' });
     if (m !== 'GET' && !String(req.headers['x-journal'] || '')) return json(res, 403, { error: 'Запрос отклонён.' });
     if (p === '/api/practice-bank' && m === 'GET') return json(res, 200, practiceBankSummary());
+    if ((mm = /^\/api\/practice-bank\/stats\/([A-Za-z0-9_-]{1,64})$/.exec(p)) && m === 'GET') {
+      return json(res, 200, practiceStats(mm[1]));
+    }
     if (p === '/api/practice-bank/tasks' && m === 'GET') return json(res, 200, practiceRows('/t/practice-media/'));
     if (p === '/api/practice-bank/archive' && m === 'POST') {
       return json(res, 200, putPracticeArchive(await readBody(req, 25 * 1024 * 1024)));
