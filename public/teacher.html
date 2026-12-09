@@ -480,7 +480,6 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .vt-tabs .tab[aria-pressed="true"] .vt-cnt{color:var(--on-ink);opacity:.8}
 .vt-cnt{color:var(--muted);font-weight:400;margin-left:2px}
 .vt-setname{color:var(--muted);font-weight:400;margin-left:6px}
-.vt-res th .vt-small{display:block;font-weight:400}
 .vt-task{display:grid;grid-template-columns:34px 1fr;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px}
 .vt-img{max-width:100%;height:auto;display:block;background:#fff;border-radius:6px;margin-bottom:6px}
 .v-n{font-family:var(--font-display);font-weight:600;font-size:18px;color:var(--ink)}
@@ -491,7 +490,10 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .vt-res th,.vt-res td{white-space:nowrap;text-align:center;vertical-align:top;padding:6px 8px}
 .vt-res th:first-child{text-align:left}
 .vt-res td{display:table-cell}
-.vt-small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.vt-attempts{display:grid;gap:3px;text-align:left;font-variant-numeric:tabular-nums}
+.vt-first{font-size:14px}
+.vt-first .sc-t{font-size:inherit}
+.vt-attempts small{font-size:12px;color:var(--muted)}
 .vt-numbers{margin-top:5px;text-align:left;white-space:normal;min-width:120px}
 .vt-numbers summary{cursor:pointer;color:var(--ink);font-weight:600}
 .vt-numbers p{margin:3px 0;font-size:13px;max-width:220px;overflow-wrap:anywhere}
@@ -2681,7 +2683,7 @@ function attSummary(a,v){
   return summary;
 }
 function attNumbers(r){
-  return '<details class="vt-numbers"><summary>По номерам</summary>'+
+  return '<details class="vt-numbers"><summary>Итог по номерам</summary>'+
     '<p><strong>Верно</strong> '+(r.solved.length?esc(r.solved.join(", ")):"—")+'</p>'+
     '<p><strong>Ошибки</strong> '+(r.mistakes.length?esc(r.mistakes.join(", ")):"—")+'</p>'+
     '<p><strong>Без ответа</strong> '+(r.omitted.length?esc(r.omitted.join(", ")):"—")+'</p></details>';
@@ -2715,12 +2717,17 @@ function renderVariantsT(){
         (g.students||[]).map(function(s){
           return '<tr><th scope="row">'+esc(s.name)+'</th>'+gv.map(function(v){
             var r=attSummary(attFor(v.id,s.id),v), sub=subFor("var-"+v.id,s.id), hasSub=sub&&((sub.files&&sub.files.length)||sub.comment);
-            var cell=r?'<span class="sc-t '+scoreCls(r.solved.length,r.total)+'">'+r.solved.length+'/'+r.total+'</span><span class="vt-small">1-я: '+r.first+' · ×'+r.count+(r.revealed?' · подсм. '+r.revealed:'')+'</span>'+attNumbers(r):'<span class="muted">—</span>';
+            var cell=r?'<div class="vt-attempts">'+
+              '<strong class="vt-first">Первая попытка <span class="sc-t '+scoreCls(r.first,r.total)+'">'+r.first+' из '+r.total+'</span></strong>'+
+              '<span>Итог по части 1: '+r.solved.length+' из '+r.total+'</span>'+
+              '<small>Всего попыток: '+r.count+'</small>'+
+              (r.revealed?'<small>Открыто ответов: '+r.revealed+'</small>':'')+
+              '</div>'+attNumbers(r):'<div class="muted">Нет попыток</div>';
             if(hasSub)cell+='<button class="sub-b'+(subUnseen(sub)?' new':'')+'" data-action="sub-open" data-l="var-'+esc(v.id)+'" data-s="'+esc(s.id)+'">ч. 2</button>';
             cell+=p2Cell(v,s);
             return '<td>'+cell+'</td>';
           }).join("")+'</tr>';
-        }).join("")+'</tbody></table></div><p class="hint" style="margin-top:8px">В клетке видно, сколько номеров решено, балл первой попытки, число попыток и открытых ответов. Нажмите «По номерам», чтобы увидеть верные ответы, ошибки и пропуски. «ч. 2» открывает фото решений.</p>';
+        }).join("")+'</tbody></table></div><p class="hint" style="margin-top:8px">Итог по части 1 учитывает последний ответ на каждое задание. Кнопка «ч. 2» открывает фото решений.</p>';
     }
     h+='</section>';
   }
