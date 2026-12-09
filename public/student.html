@@ -8,6 +8,7 @@
 <title>Личный кабинет</title>
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/practice-stats.css">
 <style>
 /* Layout: шапка с именем и вкладками; на главной — домашка и долги, дальше уроки карточками */
 .wrap{max-width:820px;margin:0 auto;padding:20px 16px 64px;display:flex;flex-direction:column;gap:16px}
@@ -153,7 +154,8 @@ h2{font-size:16px;margin:0 0 10px}
 @media (max-width:600px){.v-task{grid-template-columns:1fr}.v-n{font-size:16px}}
 /* задания */
 .cat h2{margin:4px 0 10px}
-.bank-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bank-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+@media(max-width:500px){.bank-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bank-tabs a{display:grid;place-items:center;min-height:44px;padding:5px 4px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:clamp(14px,2.4vw,16px);font-weight:600;text-align:center}
 .bank-tabs a[aria-current="page"]{background:#eee4fa;color:var(--ink)}
 .bank-frame{display:block;width:100%;height:280px;border:0}
@@ -233,6 +235,8 @@ h2{font-size:16px;margin:0 0 10px}
 <div id="viewer"></div>
 <div id="editor"></div>
 <script src="/static/feedback-math.js"></script>
+<script src="/static/practice-stats.js"></script>
+<script src="/static/variant-progress.js?v=2"></script>
 <script>
 (function(){
 "use strict";
@@ -478,36 +482,20 @@ function renderStats(){
       '<div class="bar" role="img" aria-label="'+m[1]+': '+pct(v)+', в среднем по группе '+pct(av)+'">'+bar+tick+'</div><div class="s-val">'+pct(v)+'</div>'+diff+'</div>';
   }).join("")+'<p class="hint" style="margin-top:10px">Тёмная черта на полосе — среднее по группе. Задачи со звёздочкой могут дать больше 100%.</p></section>';
   h+=renderVarStats();
-  return h;
+  return '<section class="panel"><h2>Моя статистика по банку заданий</h2><practice-stats data-url="/api/s/'+encodeURIComponent(TOKEN)+'/practice-stats"></practice-stats></section>'+h;
 }
 
 /* ---------- статистика по вариантам (альфа, бета — ЕГЭ; омикрон — ОГЭ) ---------- */
 // К какому экзамену готовится группа: выбор учителя в настройках шкалы, иначе по названию группы
-function examForGroup(g){
-  var m=(D.scales&&D.scales.groups)||{}, o=m[g.id];
-  if(o==="ege"||o==="oge")return o;
-  if(o==="none")return null;
-  var t=String(g.name||"");
-  if(/огэ|омикрон|omicron/i.test(t))return "oge";
-  if(/егэ|альфа|бет+а|alpha|beta/i.test(t))return "ege";
-  return null;
-}
 function examFor(v){
   var gs=D.groups||[], ids=v.groups||[];
   for(var i=0;i<ids.length;i++){
-    var g=gs.filter(function(x){return x.id===ids[i];})[0], ex=g&&examForGroup(g);
+    var g=gs.filter(function(x){return x.id===ids[i];})[0], ex=g&&window.variantProgress.groupExam(g,D.scales&&D.scales.groups);
     if(ex)return ex;
   }
   return null;
 }
-function toSecondary(ex,p){var a=D.scales&&D.scales[ex],v=a&&a[p];return typeof v==="number"?v:null;}
 function fmtNum(x){return String(Math.round(x*10)/10).replace(".",",");}
-function varScore(v){
-  var r=v.result; if(!r)return null;
-  var hasP2=(v.part2||[]).length>0, p2=typeof v.p2==="number"?v.p2:null, pending=hasP2&&p2==null;
-  // в балл идёт первая попытка; следующие попытки — работа над ошибками
-  return {p1:r.first,total:r.total,fix:r.count>1?r.solved.length:null,tries:r.count,hasP2:hasP2,p2:p2,pending:pending,primary:pending?null:r.first+(hasP2?p2:0)};
-}
 function variantNumbers(r){
   return '<div class="v-number-summary">'+
     '<p><strong>Верно</strong> '+(r.solved.length?esc(r.solved.join(", ")):"—")+'</p>'+
@@ -521,8 +509,8 @@ function renderVarStats(){
   var EX={ege:"ЕГЭ",oge:"ОГЭ"};
   var h='<section class="panel"><h2>Результаты по вариантам</h2>'+sets.map(function(st){
     var items=vs.filter(function(v){return (v.set||"")===st;}).map(function(v){
-      var sc=varScore(v), ex=examFor(v), tv=(ex&&sc.primary!=null)?toSecondary(ex,sc.primary):null;
-      return {v:v,sc:sc,ex:ex,tv:tv};
+      var ex=examFor(v), sc=window.variantProgress.score(v.result,(v.part2||[]).length>0,v.p2,D.scales&&D.scales[ex]);
+      return {v:v,sc:sc,ex:ex,tv:sc.secondary};
     });
     var exs=[]; items.forEach(function(it){if(it.ex&&exs.indexOf(it.ex)<0)exs.push(it.ex);});
     var anyEx=exs.length>0;
@@ -541,7 +529,7 @@ function renderVarStats(){
       (sec.length?' · средний балл по шкале: '+fmtNum(sec.reduce(function(a,b){return a+b;},0)/sec.length)+' · лучший: '+Math.max.apply(null,sec):""):"";
     return '<h3 class="vs-h">'+esc(st||"Другие варианты")+(exs.length===1?'<span class="chip star">'+EX[exs[0]]+'</span>':'')+'</h3>'+
       '<div class="vs-wrap"><table class="vs-t"><thead><tr><th scope="col">Вариант</th><th scope="col">Часть 1</th><th scope="col">Часть 2</th><th scope="col">Первичный</th>'+
-      (anyEx?'<th scope="col">По шкале</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
+      (anyEx?'<th scope="col">'+(exs.length===1&&exs[0]==="ege"?"Вторичный":"По шкале")+'</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
       (sum?'<p class="vs-sum">'+sum+'</p>':'');
   }).join("")+'<p class="hint" style="margin-top:12px">В первичный балл идёт первая попытка по части 1. Следующие попытки считаются работой над ошибками и в балл не входят. Первичный балл — сумма за обе части, баллы за часть 2 ставит преподаватель. Выбор периода на эти результаты не влияет.</p></section>';
   return h;
@@ -624,6 +612,7 @@ function renderTaskBank(){
       '<a href="#tasks" data-bank-tab="catalog">Каталог</a>'+
       '<a href="#tasks-training" data-bank-tab="training">Тренировка</a>'+
       '<a href="#tasks-materials" data-bank-tab="materials">Материалы</a>'+
+      '<a href="#stats">Моя статистика</a>'+
     '</nav>'+
     '<div id="bank-catalog" hidden>'+examChoice+'<iframe class="bank-frame" title="Банк заданий"></iframe></div>'+
     '<div id="bank-materials" hidden></div></section>';

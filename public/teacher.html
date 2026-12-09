@@ -6,6 +6,7 @@
 <title>Журнал групп</title>
 <link rel="icon" href="/static/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/static/practice-stats.css">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Журнал">
@@ -492,6 +493,7 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .vt-res th:first-child{text-align:left}
 .vt-res td{display:table-cell}
 .vt-small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.vt-score{display:block;margin-top:5px;max-width:22ch;white-space:normal;font-size:13px;color:var(--ink)}
 .vt-numbers{margin-top:5px;text-align:left;white-space:normal;min-width:120px}
 .vt-numbers summary{cursor:pointer;color:var(--ink);font-weight:600}
 .vt-numbers p{margin:3px 0;font-size:13px;max-width:220px;overflow-wrap:anywhere}
@@ -506,7 +508,8 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 <div id="viewer"></div>
 <script src="/static/site-shim.js"></script>
 <script src="/static/feedback-math.js"></script>
-<script src="/static/variant-progress.js"></script>
+<script src="/static/variant-progress.js?v=2"></script>
+<script src="/static/practice-stats.js"></script>
 <script>
 (function(){
 "use strict";
@@ -607,13 +610,15 @@ function render(){
      (S.canWrite?'<button class="btn" data-action="new">+ Новое занятие</button>':'')+'</div>';
   if(S.view==="plan"){
     h+=renderPlan(g,lsAll);
+  } else if(S.view==="stats"){
+    h+=renderStats(g,lsPast);
   } else if(!ls.length){
     h+='<div class="panel empty">В этой группе пока нет занятий. Добавьте первое: дата, тема, что задано и файл с заданием. Или составьте план во вкладке «План».</div>';
   } else if(S.view==="list"){
     h+=ls.map(function(l){return renderLesson(l,g);}).join("");
     if(nFuture)h+='<p class="hint">Ещё '+nFuture+' '+plural(nFuture,"запланированное занятие","запланированных занятия","запланированных занятий")+' — во вкладке «План».</p>';
   } else {
-    h+=S.view==="stats"?renderStats(g,lsPast):renderTable(g,lsPast);
+    h+=renderTable(g,lsPast);
   }
   $("#app").innerHTML=h;
 }
@@ -1374,10 +1379,18 @@ function renderPeriod(n,all){
   }
   return h+'</section>';
 }
+var practicePupil="";
+function renderPracticeStats(g){
+  if(!window.SITE||!g.students||!g.students.length)return "";
+  if(!g.students.some(function(s){return s.id===practicePupil;}))practicePupil=g.students[0].id;
+  return '<section class="panel"><h2>Статистика по банку заданий</h2><label class="practice-pupil">Ученик <select id="practice-pupil">'+
+    g.students.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===practicePupil?' selected':'')+'>'+esc(s.name)+'</option>';}).join("")+
+    '</select></label><practice-stats data-url="/api/practice-bank/stats/'+encodeURIComponent(practicePupil)+'"></practice-stats></section>';
+}
 function renderStats(g,allLs){
   var r=periodRange();
   var ls=allLs.filter(function(l){return (!r.from||l.date>=r.from)&&(!r.to||l.date<=r.to);});
-  var top=renderPeriod(ls.length,allLs);
+  var top=renderPracticeStats(g)+renderPeriod(ls.length,allLs);
   if(!ls.length)return top+'<div class="panel empty">За этот период занятий нет. Выберите другие даты.</div>';
   return top+renderStatsBody(g,ls);
 }
@@ -2035,6 +2048,7 @@ function onDocChange(e){
   if(S.mode==="catalog"&&catChange(e.target))return;
   if(S.mode==="variants"&&vtChange(e.target))return;
   var t=e.target;
+  if(t.id==="practice-pupil"){practicePupil=t.value;render();$("#practice-pupil").focus();return;}
   if(t.id==="p-from"||t.id==="p-to"){
     var cur=S.period.preset==="custom"?S.period:{};
     var f=t.id==="p-from"?t.value:(cur.from||""), to=t.id==="p-to"?t.value:(cur.to||"");
@@ -2581,16 +2595,10 @@ function scSave(){
   SC.t=setTimeout(function(){
     var c=scCfg();
     scReq("PUT","/api/docs/settings/scales",{ege:c.ege,oge:c.oge,groups:c.groups,updated:Date.now()})
-      .then(function(){scMsg("Сохранено");},function(e){scMsg("Не сохранилось: "+e.message);});
+      .then(function(){scMsg("Сохранено");refreshVariantScores();},function(e){scMsg("Не сохранилось: "+e.message);});
   },600);
 }
 // к какому экзамену готовится группа, если учитель не выбрал вручную
-function scAuto(name){
-  var t=String(name||"");
-  if(/огэ|омикрон|omicron/i.test(t))return "oge";
-  if(/егэ|альфа|бет+а|alpha|beta/i.test(t))return "ege";
-  return "none";
-}
 var SC_EX={ege:"ЕГЭ",oge:"ОГЭ",none:"не переводить"};
 function scExamHtml(ex,label){
   var a=scCfg()[ex], max=a.length?String(a.length-1):"";
@@ -2616,7 +2624,7 @@ function renderScalesT(){
     h+='<div class="sc-exam"><h3>К какому экзамену готовится группа</h3>'+S.groups.map(function(g){
       var cur=scCfg().groups[g.id]; if(cur!=="ege"&&cur!=="oge"&&cur!=="none")cur="auto";
       return '<div class="sc-set"><span>'+esc(g.name||"Группа")+'</span><select data-scgroup="'+esc(g.id)+'" aria-label="Экзамен для группы '+esc(g.name||"")+'">'+
-        [["auto","Определить по названию (сейчас: "+SC_EX[scAuto(g.name)]+")"],["ege","ЕГЭ"],["oge","ОГЭ"],["none","Не переводить"]].map(function(o){
+        [["auto","Определить по названию (сейчас: "+SC_EX[window.variantProgress.groupExam(g)||"none"]+")"],["ege","ЕГЭ"],["oge","ОГЭ"],["none","Не переводить"]].map(function(o){
           return '<option value="'+o[0]+'"'+(cur===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
     }).join("")+'</div>';
   }
@@ -2655,6 +2663,24 @@ function scGroupExam(id,val){
   scSave();
 }
 function p2Key(vid,sid){return (vid+"_"+sid).slice(0,64);}
+function variantScoreText(v,sid,g,result){
+  if(!SC.loaded)return SC.err?"Не удалось загрузить шкалу":"Загружаем баллы…";
+  var ex=window.variantProgress.groupExam(g,scCfg().groups);
+  var sc=window.variantProgress.score(result,Boolean((v.part2||[]).length),SC.v2[p2Key(v.id,sid)],scCfg()[ex]);
+  if(sc.pending)return "Итог после проверки части 2";
+  var text="Первичный: "+sc.primary;
+  if(!ex)return scCfg().groups[g.id]==="none"?text:text+" · выберите экзамен группы в настройках шкалы";
+  return text+(sc.secondary==null?" · нет значения в шкале "+SC_EX[ex]:
+    (ex==="ege"?" · Вторичный: ":" · По шкале ОГЭ: ")+sc.secondary);
+}
+function refreshVariantScores(){
+  document.querySelectorAll("[data-score-variant]").forEach(function(el){
+    var v=varById(el.dataset.scoreVariant), sid=el.dataset.student;
+    var g=S.groups.find(function(item){return item.id===el.dataset.group;});
+    var r=v&&attSummary(attFor(v.id,sid),v);
+    if(g&&r)el.textContent=variantScoreText(v,sid,g,r);
+  });
+}
 function p2Cell(v,st){
   if(!(v.part2||[]).length||!SC.loaded)return "";
   var val=SC.v2[p2Key(v.id,st.id)];
@@ -2666,10 +2692,12 @@ function p2Typed(t){
   if(raw!==""&&!/^\d+(\.\d+)?$/.test(raw)){t.classList.add("vt-miss");return;}
   t.classList.remove("vt-miss");
   SC.pt[key]=setTimeout(function(){
-    if(raw===""){delete SC.v2[key];scReq("DELETE","/api/docs/vscores/"+key).catch(function(){});return;}
-    var n=parseFloat(raw); SC.v2[key]=n;
-    scReq("PUT","/api/docs/vscores/"+key,{variantId:vid,studentId:sid,score:n,updated:Date.now()})
-      .catch(function(e){alert("Баллы за часть 2 не сохранились: "+e.message);});
+    var n=raw===""?null:parseFloat(raw);
+    var body=n==null?null:{variantId:vid,studentId:sid,score:n,updated:Date.now()};
+    scReq(n==null?"DELETE":"PUT","/api/docs/vscores/"+key,body).then(function(){
+      SC.v2[key]=n;
+      refreshVariantScores();
+    },function(e){alert("Баллы за часть 2 не сохранились: "+e.message);});
   },600);
 }
 
@@ -2718,6 +2746,7 @@ function renderVariantsT(){
             var cell=r?'<span class="sc-t '+scoreCls(r.solved.length,r.total)+'">'+r.solved.length+'/'+r.total+'</span><span class="vt-small">1-я: '+r.first+' · ×'+r.count+(r.revealed?' · подсм. '+r.revealed:'')+'</span>'+attNumbers(r):'<span class="muted">—</span>';
             if(hasSub)cell+='<button class="sub-b'+(subUnseen(sub)?' new':'')+'" data-action="sub-open" data-l="var-'+esc(v.id)+'" data-s="'+esc(s.id)+'">ч. 2</button>';
             cell+=p2Cell(v,s);
+            if(r)cell+='<strong class="vt-score" data-score-variant="'+esc(v.id)+'" data-student="'+esc(s.id)+'" data-group="'+esc(g.id)+'">'+esc(variantScoreText(v,s.id,g,r))+'</strong>';
             return '<td>'+cell+'</td>';
           }).join("")+'</tr>';
         }).join("")+'</tbody></table></div><p class="hint" style="margin-top:8px">В клетке видно, сколько номеров решено, балл первой попытки, число попыток и открытых ответов. Нажмите «По номерам», чтобы увидеть верные ответы, ошибки и пропуски. «ч. 2» открывает фото решений.</p>';

@@ -30,7 +30,25 @@
     };
   }
 
-  const api = {append, summarize};
+  function groupExam(group, overrides = {}) {
+    const assigned = overrides[group.id];
+    if (assigned === 'ege' || assigned === 'oge') return assigned;
+    if (assigned === 'none') return null;
+    if (/огэ|омикрон|omicron/i.test(group.name)) return 'oge';
+    if (/егэ|альфа|бет+а|alpha|bet+a/i.test(group.name)) return 'ege';
+    return null;
+  }
+
+  function score(result, hasP2, points, scale) {
+    const p2 = Number.isFinite(points) ? points : null;
+    const pending = hasP2 && p2 === null;
+    const primary = pending ? null : result.first + (hasP2 ? p2 : 0);
+    const converted = primary === null ? null : scale?.[primary];
+    return {p1:result.first, total:result.total, fix:result.count > 1 ? result.solved.length : null,
+      tries:result.count, hasP2, p2, pending, primary, secondary:Number.isFinite(converted) ? converted : null};
+  }
+
+  const api = {append, summarize, groupExam, score};
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.variantProgress = api;
 })();
