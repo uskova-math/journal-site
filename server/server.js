@@ -330,14 +330,38 @@ async function publicFipiPractice(req, res, exam = 'ege') {
     const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
     return json(res, 200, {keys:Object.keys(answers).filter(eligible), solved:[]});
   }
-  const {key, answer} = (await readJson(req, 4096)) || {};
+  const {key, keys, answer, action} = (await readJson(req, 4096)) || {};
   const answers = getDoc('settings', PRACTICE_BANK)?.answers || {};
-  if (!eligible(key) || !Object.hasOwn(answers, key) ||
-      typeof answer !== 'string' || !answer.trim() || answer.length > 120) {
+  if (action === 'print') return printPracticeAnswers(res, keys, answers, eligible);
+  if (!eligible(key) || !Object.hasOwn(answers, key)) return json(res, 400, {error:'Задание недоступно.'});
+  if (action === 'reveal') return json(res, 200, {answer:displayPracticeAnswer(answers[key])});
+  if (typeof answer !== 'string' || !answer.trim() || answer.length > 120) {
     return json(res, 400, {error:'Проверьте задание и формат ответа.'});
   }
   const correct = isOge ? sameOgeAnswer(answer, answers[key], ogeTask(key).answer_format) : sameAnswer(answer, answers[key]);
   return json(res, 200, {correct, solved:correct});
+}
+function displayPracticeAnswer(key) {
+  return String(key).split('|')[0].trim();
+}
+function printPracticeAnswers(res, keys, answers, allowed) {
+  if (!Array.isArray(keys) || keys.length > 50 || !keys.every(key => typeof key === 'string')) {
+    return json(res, 400, {error:'Некорректный список заданий.'});
+  }
+  const entries = keys.filter(key => Object.hasOwn(answers, key) && allowed(key))
+    .map(key => [key, displayPracticeAnswer(answers[key])]);
+  return json(res, 200, {answers:Object.fromEntries(entries)});
+}
+function canRevealPractice(record) {
+  // Before the first correct answer every recorded attempt was an error.
+  return Boolean(record && (record.revealedAt || (!record.solvedAt && record.attempts >= 3)));
+}
+function firstPracticeSuccess(record) {
+  if (!record.solvedAt) return null;
+  if (Object.hasOwn(record, 'firstSolvedAttempt')) return record.firstSolvedAttempt;
+  // In older records only these cases uniquely identify the first correct attempt.
+  if (record.attempts === 1 || (record.attempts === 2 && record.lastCorrect === false)) return 1;
+  return null;
 }
 async function practiceProgress(req, res, tok, exam) {
   const body = req.method === 'POST' ? await readJson(req, 4096) : null;
@@ -355,27 +379,47 @@ async function practiceProgress(req, res, tok, exam) {
   const keys = Object.keys(answers).filter(isOge ? id => Boolean(ogeTask(id)?.answer_format) :
     id => id.startsWith('fipi:') || availableAdvanced.has(id));
   const progress = getDoc('practice', sid) || {};
-  if (req.method === 'GET') return json(res, 200, {
-    keys, solved:keys.filter(id => Boolean(progress[id]?.solvedAt)),
-  });
-  if (!keys.includes(body?.key) || typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 120) {
+  if (req.method === 'GET') {
+    const revealable = keys.filter(id => canRevealPractice(progress[id]));
+    return json(res, 200, {keys, solved:keys.filter(id => Boolean(progress[id]?.solvedAt)),
+      ...(revealable.length ? {revealable} : {})});
+  }
+  if (body?.action === 'print') {
+    return printPracticeAnswers(res, body.keys, answers, key =>
+      keys.includes(key) && (progress[key]?.solvedAt || progress[key]?.revealedAt));
+  }
+  if (!keys.includes(body?.key)) return json(res, 400, {error:'Задание недоступно.'});
+  const previous = progress[body.key] || {};
+  if (body.action === 'reveal') {
+    if (!canRevealPractice(previous)) return json(res, 403, {error:'Ответ откроется после трёх ошибок в этой задаче.'});
+    if (!previous.revealedAt) {
+      previous.revealedAt = Date.now();
+      putDoc('practice', sid, progress);
+    }
+    return json(res, 200, {answer:displayPracticeAnswer(answers[body.key])});
+  }
+  if (typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 120) {
     return json(res, 400, {error:'Проверьте задание и формат ответа.'});
   }
-  const previous = progress[body.key] || {};
   const correct = isOge ? sameOgeAnswer(body.answer, answers[body.key], ogeTask(body.key).answer_format) : sameAnswer(body.answer, answers[body.key]);
   const solvedAt = previous.solvedAt || (correct ? Date.now() : null);
-  progress[body.key] = {attempts:(previous.attempts || 0) + 1, lastCorrect:correct, solvedAt};
+  const attempts = (previous.attempts || 0) + 1;
+  const firstSolvedAttempt = !previous.solvedAt && correct ? attempts : firstPracticeSuccess(previous);
+  progress[body.key] = {...previous, attempts, lastCorrect:correct, solvedAt, firstSolvedAttempt};
   putDoc('practice', sid, progress);
-  return json(res, 200, {correct, solved:Boolean(solvedAt)});
+  return json(res, 200, {correct, solved:Boolean(solvedAt), canReveal:canRevealPractice(progress[body.key]), viewed:Boolean(previous.revealedAt)});
 }
 function practiceStats(sid) {
   const rows = new Map();
   for (const [key, record] of Object.entries(getDoc('practice', sid) || {})) {
     if (!record || !Number.isInteger(record.attempts) || record.attempts < 1) continue;
     const [source, id] = key.split(':');
-    let number;
-    if (source === 'fipi') number = practiceFipiIndex().byGuid.get(id.toLowerCase())?.exam_number;
-    else if (source === 'oge') number = ogeTask(key)?.exam_number;
+    let number, code = id;
+    if (source === 'fipi' || source === 'oge') {
+      const task = source === 'fipi' ? practiceFipiIndex().byGuid.get(id.toLowerCase()) : ogeTask(key);
+      number = task?.exam_number;
+      code = task?.id ?? id;
+    }
     else if (source === 'advanced') {
       // The archive importer validates this ID format. Old results survive archive replacement.
       const match = /^pif-(\d{2})-\d{3}-(?:a|dz)$/.exec(id);
@@ -383,11 +427,12 @@ function practiceStats(sid) {
     } else continue;
     const position = Number.isInteger(number) && number > 0 ? number : null;
     const group = source + ':' + position;
-    if (!rows.has(group)) rows.set(group, {source, number:position, tried:0, solved:0, attempts:0});
+    if (!rows.has(group)) rows.set(group, {source, number:position, tried:0, solved:0, attempts:0, tasks:[]});
     const row = rows.get(group);
     row.tried++;
     if (record.solvedAt) row.solved++;
     row.attempts += record.attempts;
+    row.tasks.push({code, firstSolvedAttempt:firstPracticeSuccess(record), solved:Boolean(record.solvedAt), viewed:Boolean(record.revealedAt)});
   }
   return [...rows.values()].sort((a,b) => (a.number ?? Infinity) - (b.number ?? Infinity));
 }
@@ -1106,6 +1151,10 @@ async function handle(req, res) {
       return json(res, 200, practiceStats(mm[1]));
     }
     if (p === '/api/practice-bank/tasks' && m === 'GET') return json(res, 200, practiceRows('/t/practice-media/'));
+    if (p === '/api/practice-bank/print-answers' && m === 'POST') {
+      const body = await readJson(req, 4096);
+      return printPracticeAnswers(res, body?.keys, getDoc('settings', PRACTICE_BANK)?.answers || {}, () => true);
+    }
     if (p === '/api/practice-bank/archive' && m === 'POST') {
       return json(res, 200, putPracticeArchive(await readBody(req, 25 * 1024 * 1024)));
     }

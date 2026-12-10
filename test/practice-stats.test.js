@@ -33,6 +33,8 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
   }
   const db = new DatabaseSync(path.join(dir, 'journal.db'));
   const pupils = ['first','second','archived'].map(id => ({id, token:randomUUID()}));
+  let firstKey, secondKey;
+  const ogeKey = 'oge:0253BC1E53BB89B94D285FCC08EADCE8';
   try {
     const docs = db.prepare('INSERT INTO docs(coll,id,data,updated) VALUES(?,?,?,?)');
     docs.run('groups', 'example', JSON.stringify({students:pupils.slice(0,2).map(({id}) => ({id}))}), Date.now());
@@ -40,7 +42,10 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
     for (const pupil of pupils) link.run(pupil.id, pupil.token, Date.now());
     const source = fs.readFileSync(path.join(root,'public/static/ege-catalog/fipi-data.js'),'utf8');
     const tasks = JSON.parse(source.slice(source.indexOf('{'),source.lastIndexOf('}')+1)).tasks;
-    const [one,two] = tasks.filter(task => task.exam_number === 8);
+    const [one,two] = tasks.filter(task => task.exam_number === 8 && task.answer_type === 'Краткий ответ');
+    firstKey = 'fipi:'+one.guid;
+    secondKey = 'fipi:'+two.guid;
+    docs.run('settings','practice-bank',JSON.stringify({answers:{[firstKey]:'0|0.0',[secondKey]:'-0.4',[ogeKey]:'-0.62'}}),Date.now());
     docs.run('practice','first',JSON.stringify({
       ['fipi:' + one.guid]:{attempts:4, solvedAt:1, lastCorrect:false},
       ['fipi:' + two.guid]:{attempts:1, solvedAt:null, lastCorrect:false},
@@ -53,12 +58,53 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
   assert.equal(response.status,200);
   const rows = await response.json();
   assert.equal(rows.length,3);
-  assert.deepEqual(rows.find(r => r.source === 'fipi'),{source:'fipi',number:8,tried:2,solved:1,attempts:5});
-  assert.deepEqual(rows.find(r => r.source === 'advanced'),{source:'advanced',number:8,tried:1,solved:1,attempts:2});
-  assert.deepEqual(rows.find(r => r.source === 'oge'),{source:'oge',number:6,tried:1,solved:1,attempts:1});
+  const totals = rows.map(({tasks,...row}) => row);
+  assert.deepEqual(totals.find(r => r.source === 'fipi'),{source:'fipi',number:8,tried:2,solved:1,attempts:5});
+  assert.deepEqual(totals.find(r => r.source === 'advanced'),{source:'advanced',number:8,tried:1,solved:1,attempts:2});
+  assert.deepEqual(totals.find(r => r.source === 'oge'),{source:'oge',number:6,tried:1,solved:1,attempts:1});
+  assert.equal(rows.find(r => r.source === 'oge').tasks[0].firstSolvedAttempt,1);
+  assert.equal(rows.find(r => r.source === 'fipi').tasks.find(task => task.solved).firstSolvedAttempt,null);
   assert.deepEqual(await (await get(pupils[1])).json(),[]);
   assert.equal((await get(pupils[2])).status,404);
   assert.equal((await fetch(base+'/api/practice-bank/stats/first')).status,401);
+  const post = (url,body) => fetch(base+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const reveal = (url,key) => post(url,{key,action:'reveal'});
+  const bank = '/api/s/'+pupils[0].token+'/practice-progress';
+  const otherBank = '/api/s/'+pupils[1].token+'/practice-progress';
+  const print = (url,keys) => post(url,{action:'print',keys});
+  assert.deepEqual(await (await print('/api/fipi-practice',[firstKey,secondKey,ogeKey])).json(),{answers:{[firstKey]:'0',[secondKey]:'-0.4'}});
+  assert.deepEqual(await (await print('/api/oge-practice',[firstKey,ogeKey])).json(),{answers:{[ogeKey]:'-0.62'}});
+  assert.equal((await print('/api/practice-bank/print-answers',[secondKey])).status,401);
+  assert.deepEqual(await (await print(bank,[firstKey,secondKey])).json(),{answers:{[firstKey]:'0'}});
+  assert.deepEqual(await (await reveal('/api/fipi-practice',firstKey)).json(),{answer:'0'});
+  assert.deepEqual(await (await reveal('/api/oge-practice',ogeKey)).json(),{answer:'-0.62'});
+  assert.equal((await reveal('/api/fipi-practice','advanced:pif-08-009-dz')).status,400);
+  assert.equal((await reveal('/api/fipi-practice',ogeKey)).status,400);
+  assert.equal((await reveal(bank,secondKey)).status,403);
+  await post(bank,{key:secondKey,answer:'3'});
+  assert.equal((await reveal(bank,secondKey)).status,403);
+  assert.equal((await (await post(bank,{key:secondKey,answer:'4'})).json()).canReveal,true);
+  assert.deepEqual((await (await fetch(base+bank)).json()).revealable,[secondKey]);
+  assert.equal((await reveal(otherBank,secondKey)).status,403);
+  assert.deepEqual(await (await print(bank,[secondKey])).json(),{answers:{}});
+  assert.equal((await reveal(bank,firstKey)).status,403);
+  for(let i=0;i<2;i++)assert.deepEqual(await (await reveal(bank,secondKey)).json(),{answer:'-0.4'});
+  assert.deepEqual(await (await print(bank,[secondKey])).json(),{answers:{[secondKey]:'-0.4'}});
+  assert.deepEqual(await (await print(otherBank,[secondKey])).json(),{answers:{}});
+  let fipi=(await (await get(pupils[0])).json()).find(r=>r.source==='fipi');
+  assert.equal(fipi.attempts,7);
+  assert.equal(fipi.solved,1);
+  assert.equal(fipi.tasks.find(task=>task.viewed).solved,false);
+  assert.equal((await (await post(bank,{key:secondKey,answer:'-0,4'})).json()).viewed,true);
+  fipi=(await (await get(pupils[0])).json()).find(r=>r.source==='fipi');
+  assert.equal(fipi.tasks.find(task=>task.viewed).firstSolvedAttempt,4);
+  await post(otherBank,{key:secondKey,answer:'0'});
+  await post(otherBank,{key:secondKey,answer:'-0,4'});
+  await post(otherBank,{key:firstKey,answer:'0'});
+  await post(otherBank,{key:firstKey,answer:'1'});
+  const cards=(await (await get(pupils[1])).json())[0].tasks;
+  assert.deepEqual(cards.map(task=>task.firstSolvedAttempt).sort(),[1,2]);
+  assert.ok(cards.every(task=>task.solved && !task.viewed));
 });
 
 test('variant conversion uses the first attempt, pending grades and zero grades', () => {

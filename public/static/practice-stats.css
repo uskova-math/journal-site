@@ -6,5 +6,9 @@ practice-stats th,practice-stats td{padding:6px 4px;border-bottom:1px solid var(
 practice-stats th:first-child{text-align:left}
 practice-stats thead{color:var(--muted)}
 practice-stats tfoot{font-weight:700}
+practice-stats thead th{white-space:normal}
+practice-stats summary{cursor:pointer;color:var(--ink);padding:8px 0}
+practice-stats h4{margin:8px 0 2px}
+practice-stats ul{margin:0 0 8px;padding-left:22px}
 .practice-pupil{display:flex;align-items:center;gap:8px;margin-top:10px}
 .practice-pupil select{max-width:100%;min-width:0}

@@ -18,6 +18,7 @@
   const ordered = [...bank.tasks].sort((a,b) => a.exam_number - b.exam_number);
   const pageSize = 8;
   const keyFor = task => "oge:" + task.guid;
+  const selected = new Set();
   function groupByType(tasks) {
     const groups = new Map();
     for (const task of tasks) {
@@ -54,37 +55,7 @@
     return box;
   }
   function answerForm(task) {
-    const key = keyFor(task);
-    const form = node("form", null, "answer-form");
-    const input = node("input");
-    const button = node("button", "Проверить", "primary");
-    button.type = "submit";
-    const status = node("p", null, "answer-status");
-    status.setAttribute("role", "status");
-    if (practice.savesProgress && practice.solved.has(key)) {
-      status.textContent = "✓ Решено";
-      status.classList.add("correct");
-    }
-    form.append(window.HelenMathAnswer.createField(input), button, status);
-    form.onsubmit = async event => {
-      event.preventDefault();
-      if (button.disabled || !input.value.trim()) return;
-      button.disabled = true;
-      try {
-        const result = await practice.check(key, input.value);
-        if (practice.savesProgress && result.solved) practice.solved.add(key);
-        status.className = "answer-status " + (result.correct ? "correct" : "incorrect");
-        status.textContent = result.correct ?
-          (practice.savesProgress ? "✓ Верно. Результат сохранён." : "✓ Верно.") : "Ответ пока неверный. Попробуйте ещё раз.";
-        updateProgress();
-      } catch {
-        status.className = "answer-status incorrect";
-        status.textContent = "Проверка временно недоступна. Попробуйте ещё раз.";
-      } finally {
-        button.disabled = false;
-      }
-    };
-    return form;
+    return window.HelenMathAnswer.createForm(keyFor(task), practice, updateProgress);
   }
   function card(task, withCondition = true) {
     const article = node("article", null, "oge-card");
@@ -97,7 +68,18 @@
     link.rel = "noopener";
     link.target = "_blank";
     origin.append(link, " · " + task.answer_type);
-    article.append(node("h2", title), origin);
+    const meta = node("div", null, "meta");
+    const choice = node("label", null, "choose"), box = node("input");
+    box.type = "checkbox";
+    box.checked = selected.has(keyFor(task));
+    box.setAttribute("aria-label", "В подборку · Код ФИПИ " + task.id);
+    box.onchange = () => {
+      if (box.checked) selected.add(keyFor(task)); else selected.delete(keyFor(task));
+      syncActions();
+    };
+    choice.append(box, " В подборку");
+    meta.append(node("h2", title), choice);
+    article.append(meta, origin);
     if (scenario && withCondition) article.append(sharedCondition(scenario));
     article.append(markup(task.statement_html + (task.options_html || "")));
     if (practice?.keys.has(keyFor(task))) article.append(answerForm(task));
@@ -157,7 +139,13 @@
       pager.querySelector("[data-next]").disabled = page >= count;
     }
   }
+  function syncActions() {
+    $("clear").disabled = $("print").disabled = !selected.size;
+    $("print").textContent = "Составить подборку (" + selected.size + ")";
+    $("printDraw").hidden = !training || !draw?.tasks.length;
+  }
   function render() {
+    syncActions();
     const list = $("list");
     if (training) {
       renderPagers(0);
@@ -245,6 +233,13 @@
   $("strategy").onchange = updateMode;
   $("browse").onclick = () => setMode(false);
   $("train").onclick = () => setMode(true);
+  $("clear").onclick = () => {selected.clear(); render();};
+  window.HelenMathPrint.bind({
+    exam:"ОГЭ", title:"Математика", tasks:() => ordered, key:keyFor, selected,
+    training:() => training && draw?.tasks || [],
+    describe:t => ({code:"Код ФИПИ " + t.id, body:markup(t.statement_html + (t.options_html || "")), extended:!t.answer_format}),
+    scenario:t => scenarios.get(t.scenario_guid), condition:s => markup(s.condition_html),
+  });
   $("setup").onsubmit = event => {
     event.preventDefault();
     draw = makeDraw();
@@ -253,8 +248,8 @@
   $("summary").textContent = "ФИПИ · заданий в банке — " + bank.tasks.length.toLocaleString("ru-RU");
   window.HelenMathCatalog = Object.freeze({
     setMode,
-    setPracticeProgress({keys, solved}, check, savesProgress) {
-      practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), check, savesProgress};
+    setPracticeProgress({keys, solved, revealable}, check, savesProgress, reveal) {
+      practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), revealable:new Set(revealable), check, savesProgress, reveal};
       $("practice-state-field").hidden = !savesProgress || !keys.length;
       $("practice-progress").hidden = !savesProgress || !keys.length;
       $("practice-preview-note").hidden = Boolean(keys.length);

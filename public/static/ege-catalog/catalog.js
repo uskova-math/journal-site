@@ -9,7 +9,7 @@
   const plurals = new Intl.PluralRules("ru");
   let types = new Map(Object.entries(bank.prototypes));
   let ordered = fipi, pool = [], visible = [], pages = [], current = 0;
-  let isTraining = false, draw = null, printing = false;
+  let isTraining = false, draw = null;
   let advancedCount = 0;
   let typesetText = null;
   let practice = null, filtered = [];
@@ -176,38 +176,10 @@
     return article;
   }
   function answerForm(task) {
-    const form = node("form", null, "answer-form");
-    const input = node("input");
-    const button = node("button", "Проверить", "primary");
-    button.type = "submit";
-    const status = node("p", null, "answer-status");
-    status.setAttribute("role", "status");
-    if (practice.savesProgress && practice.solved.has(task.key)) {
-      status.textContent = "✓ Решено";
-      status.classList.add("correct");
-    }
-    form.append(window.HelenMathAnswer.createField(input), button, status);
-    form.onsubmit = async event => {
-      event.preventDefault();
-      if (button.disabled || !input.value.trim()) return;
-      button.disabled = true;
-      try {
-        const result = await practice.check(task.key, input.value);
-        if (practice.savesProgress && result.solved) practice.solved.add(task.key);
-        status.className = "answer-status " + (result.correct ? "correct" : "incorrect");
-        status.textContent = result.correct
-          ? (practice.savesProgress ? "✓ Верно. Результат сохранён." : "✓ Верно.")
-          : "Ответ пока неверный. Попробуйте ещё раз.";
-        updatePracticePool();
-        $("draw").disabled = !pool.length;
-      } catch {
-        status.className = "answer-status incorrect";
-        status.textContent = "Проверка временно недоступна. Попробуйте ещё раз.";
-      } finally {
-        button.disabled = false;
-      }
-    };
-    return form;
+    return window.HelenMathAnswer.createForm(task.key, practice, () => {
+      updatePracticePool();
+      $("draw").disabled = !pool.length;
+    });
   }
   function groupView(tasks) {
     const group = node("section", null, "proto"), key = tasks[0].prototype_id;
@@ -303,37 +275,11 @@
       refreshPool();
     } else showRows();
   }
-  function printLayout(tasks) {
-    const area = $("printArea");
-    area.replaceChildren(node("h1", "ЕГЭ · Профильная математика", "print-title"));
-    tasks.forEach((t, i) => {
-      const row = node("article");
-      row.append(node("p", (i + 1) + ".   ЕГЭ " + examTitle(t.exam_number) + " · " + codeLabel(t), "print-meta"), statement(t));
-      area.append(row);
-    });
-  }
-  async function printTasks(tasks) {
-    if (printing || !tasks.length) return;
-    printing = true;
-    try {
-      printLayout(tasks);
-      await Promise.all([...$("printArea").querySelectorAll("img")].map(img => img.decode()));
-      await document.fonts.ready;
-      window.print();
-    } catch {
-      alert("Не удалось открыть рисунок для печати. Проверьте доступ к файлам задания.");
-    } finally {printing = false;}
-  }
-  const marked = () => ordered.filter(t => selected.has(t.key));
-  $("printDraw").onclick = () => printTasks(draw || []);
-  $("print").onclick = () => printTasks(marked());
-  window.addEventListener("beforeprint", () => {
-    if (printing) return;
-    const shown = [...$("list").querySelectorAll("article")].filter(a => !a.closest(".more-variants:not([open])"));
-    const keys = new Set(shown.map(a => a.dataset.taskId));
-    printLayout(isTraining && draw ? draw : selected.size ? marked() : ordered.filter(t => keys.has(t.key)));
+  window.HelenMathPrint.bind({
+    exam:"ЕГЭ", title:"Профильная математика", tasks:() => ordered, key:t => t.key, selected,
+    training:() => isTraining && draw || [],
+    describe:t => ({code:codeLabel(t), body:statement(t), extended:/разв[её]рнут/i.test(t.answer_type)}),
   });
-  window.addEventListener("afterprint", () => $("printArea").replaceChildren());
   $("clear").onclick = () => {selected.clear(); render();};
   function turn(index) {
     if (!Number.isInteger(index) || index < 0 || index >= pages.length) return;
@@ -458,8 +404,8 @@
     if (Object.keys(bank.topics).some(c => sectionOf(c) === code)) $("section").add(new Option(code + ". " + label,code));
   }
   refreshTopics(); setAdvancedTasks([]); readExamLink();
-  function setPracticeProgress({keys, solved}, check, savesProgress) {
-    practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), check, savesProgress};
+  function setPracticeProgress({keys, solved, revealable}, check, savesProgress, reveal) {
+    practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), revealable:new Set(revealable), check, savesProgress, reveal};
     $("practice-state-field").hidden = !savesProgress;
     $("practice-progress").hidden = !savesProgress;
     $("practice-preview-note").hidden = keys.length > 0;
