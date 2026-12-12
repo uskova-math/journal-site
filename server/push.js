@@ -19,6 +19,7 @@ function load() {
     state.vapid = { pub: b64u(ecdh.getPublicKey()), priv: b64u(ecdh.getPrivateKey()) };
   }
   state.subs = Array.isArray(state.subs) ? state.subs : [];
+  state.studentSubs = Array.isArray(state.studentSubs) ? state.studentSubs : [];
   save();
   return state;
 }
@@ -70,14 +71,17 @@ async function sendOne(sub, msg) {
       Urgency: 'normal',
     },
     body: encrypt(sub, JSON.stringify(msg)),
+    redirect: 'error',
     signal: AbortSignal.timeout(15000),
   });
   return res.status;
 }
 
 // msg: { title, body, url, tag }
-async function notify(msg) {
-  const subs = load().subs.slice();
+async function notify(msg, studentEvent) {
+  const field = studentEvent ? 'studentSubs' : 'subs';
+  const subs = load()[field].filter(s => !studentEvent ||
+    (s.token === studentEvent.token && s.events.includes(studentEvent.type)));
   if (!subs.length) return { sent: 0, total: 0 };
   let sent = 0, dead = [];
   const report = [];
@@ -89,7 +93,7 @@ async function notify(msg) {
       if (st >= 200 && st < 300) { sent++; r.ok = true; }
       else {
         r.error = 'сервис уведомлений ответил ' + st;
-        if (st === 404 || st === 410) { dead.push(s.endpoint); r.error += ' (подписка устарела)'; }
+        if (st === 404 || st === 410) { dead.push(s); r.error += ' (подписка устарела)'; }
         console.error(new Date().toISOString(), 'push', st, r.service);
       }
     } catch (e) {
@@ -97,10 +101,40 @@ async function notify(msg) {
       console.error(new Date().toISOString(), 'push error', r.service, e.message, e.cause && e.cause.code || '');
     }
   }));
-  if (dead.length) { state.subs = state.subs.filter(s => !dead.includes(s.endpoint)); save(); }
+  if (dead.length) { state[field] = state[field].filter(s => !dead.includes(s)); save(); }
   return { sent, total: subs.length, report };
 }
-function notifySoon(msg) { notify(msg).catch(e => console.error('push', e.message)); }
+function notifySoon(msg, studentEvent) { notify(msg, studentEvent).catch(e => console.error('push', e.message)); }
+
+const STUDENT_EVENTS = ['materials', 'homework', 'feedback'];
+function studentChoices(token, endpoint) {
+  return load().studentSubs.find(s => s.token === token && s.endpoint === endpoint)?.events || [];
+}
+function saveStudentChoices(token, sub, choices, contact) {
+  const endpoint = sub?.endpoint;
+  const error = () => Object.assign(new Error('Неверные настройки уведомлений.'), { status: 400 });
+  if (!Array.isArray(choices) || choices.some(type => !STUDENT_EVENTS.includes(type)) ||
+      typeof endpoint !== 'string' || endpoint.length > 2048) throw error();
+  const events = STUDENT_EVENTS.filter(type => choices.includes(type));
+  const st = load();
+  if (!events.length) {
+    st.studentSubs = st.studentSubs.filter(s => s.token !== token || s.endpoint !== endpoint);
+    save();
+    return events;
+  }
+  let url;
+  try { url = new URL(endpoint); } catch { throw error(); }
+  const supportedHost = /^(?:fcm\.googleapis\.com|(?:updates\.)?push\.services\.mozilla\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)+notify\.windows\.com)$/.test(url.hostname);
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || !supportedHost) throw error();
+  const keys = sub.keys;
+  if (!keys || !/^[\w-]{87}$/.test(keys.p256dh || '') || !/^[\w-]{22}$/.test(keys.auth || '')) throw error();
+  try { crypto.ECDH.convertKey(fromB64u(keys.p256dh), 'prime256v1'); } catch { throw error(); }
+  if (st.subs.some(s => s.endpoint === endpoint) || st.studentSubs.some(s => s.endpoint === endpoint && s.token !== token)) throw error();
+  const own = st.studentSubs.filter(s => s.token === token && s.endpoint !== endpoint).slice(-9);
+  st.studentSubs = st.studentSubs.filter(s => s.token !== token).concat(own, { token, endpoint, keys, events, contact });
+  save();
+  return events;
+}
 
 function subscribe(sub, contact, device) {
   if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
@@ -121,4 +155,4 @@ function publicKey() { return load().vapid.pub; }
 function count() { return load().subs.length; }
 function has(endpoint) { return load().subs.some(s => s.endpoint === endpoint); }
 
-module.exports = { init, notify, notifySoon, subscribe, unsubscribe, publicKey, count, has, _encrypt: encrypt };
+module.exports = { init, notify, notifySoon, subscribe, unsubscribe, publicKey, count, has, studentChoices, saveStudentChoices, _encrypt: encrypt };

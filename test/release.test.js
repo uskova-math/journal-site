@@ -13,8 +13,9 @@ const {matchingStep}=require('../server/totp');
 const root=path.join(__dirname,'..');
 const server=path.join(root,'server/server.js');
 
-async function start(dir) {
-  const proc=spawn(process.execPath,['--no-warnings',server],{env:{...process.env,PORT:'0',HOST:'127.0.0.1',DATA_DIR:dir},stdio:['ignore','pipe','inherit']});
+async function start(dir, preload) {
+  const args=['--no-warnings', ...(preload ? ['--require', preload] : []), server];
+  const proc=spawn(process.execPath,args,{env:{...process.env,PORT:'0',HOST:'127.0.0.1',DATA_DIR:dir},stdio:['ignore','pipe','inherit']});
   const exit=once(proc,'exit');
   let log='', timer;
   try {
@@ -35,6 +36,49 @@ function storedZip(entries) {
 }
 test('TOTP accepts the standard reference vector',()=>{
   assert.equal(matchingStep('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59000),1);
+});
+test('student push routes each event only to devices opted into it', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-student-push-'));
+  const log = path.join(dir, 'sent.log');
+  const preload = path.join(dir, 'mock-push.cjs');
+  fs.writeFileSync(preload, `global.fetch = async endpoint => {
+    require('node:fs').appendFileSync(${JSON.stringify(log)}, new URL(endpoint).pathname + '\\n');
+    return { status: 201 };
+  };`);
+  const password = crypto.randomUUID();
+  setPassword(dir, password);
+  const app = await start(dir, preload);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
+  const headers = {'X-Journal':'1', Cookie:login.headers.get('set-cookie').split(';')[0]};
+  async function send(url, method, data, headers) {
+    const res = await app.request(url, {method, headers, body:JSON.stringify(data)});
+    assert.equal(res.status, 200);
+    return res.json();
+  }
+  await send('/api/docs/groups/class','PUT',{name:'Class',students:[{id:'one',name:'One'},{id:'two',name:'Two'}]},headers);
+  const one = (await send('/api/links/one','POST',{},headers)).token;
+  const two = (await send('/api/links/two','POST',{},headers)).token;
+  async function subscribe(token, device, events) {
+    const key = crypto.createECDH('prime256v1');
+    key.generateKeys();
+    return send('/api/s/'+token+'/push','POST',{
+      events, subscription:{endpoint:'https://fcm.googleapis.com/'+device,keys:{
+        p256dh:key.getPublicKey().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url'),
+      }},
+    });
+  }
+  await subscribe(one,'first-materials',['materials']);
+  await subscribe(one,'first-feedback',['feedback']);
+  await subscribe(two,'second-homework',['homework']);
+  await subscribe(two,'second-feedback',['feedback']);
+  await send('/api/docs/lessons/math','PUT',{groupId:'class', date:'2026-01-15', hw:'Exercise 1'},headers);
+  await send('/api/docs/lessons/math','PATCH',{video:'https://example.test/recording'},headers);
+  await send('/api/docs/lessons/math','PATCH',{video:'https://example.test/recording'},headers);
+  await send('/api/docs/submissions/math_one','PUT',{studentId:'one',lessonId:'math'},headers);
+  await send('/api/docs/submissions/math_one','PATCH',{fb:{at:1,text:'Good'}},headers);
+  await send('/api/docs/submissions/math_one','PATCH',{fb:{at:1,text:'Good'}},headers);
+  assert.deepEqual(fs.readFileSync(log,'utf8').trim().split('\n'), ['/second-homework','/first-materials','/first-feedback']);
 });
 test('public landing, catalog and protected journal are reachable', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-public-'));
@@ -248,6 +292,25 @@ test('release can log in, submit, restore files and safely import a teacher expo
     const token=(await (await req('/api/links/'+sid,{method:'POST',headers})).json()).token;
     links[sid]={token,headers:{Cookie:cookie(await req('/s/'+token))}};
   }
+  const studentPush = async (sid, body, code=200) =>
+    (await req('/api/s/'+links[sid].token+'/push', {method:'POST', body:JSON.stringify(body)}, code)).json();
+  const manifest = await (await req('/s/'+links.one.token+'/manifest.webmanifest')).json();
+  assert.equal(manifest.start_url, '/s/'+links.one.token+'/');
+  assert.equal(manifest.scope, manifest.start_url);
+  const clientKey = crypto.createECDH('prime256v1');
+  clientKey.generateKeys();
+  const subscription = {
+    endpoint:'https://fcm.googleapis.com/fcm/send/test-only',
+    keys:{p256dh:clientKey.getPublicKey().toString('base64url'), auth:crypto.randomBytes(16).toString('base64url')},
+  };
+  assert.deepEqual((await studentPush('one', {subscription, events:['homework','feedback']})).events, ['homework','feedback']);
+  assert.deepEqual((await studentPush('two', {endpoint:subscription.endpoint})).events, []);
+  await studentPush('two', {subscription, events:['materials']}, 400);
+  await studentPush('two', {subscription:{...subscription, endpoint:'https://example.test/invalid'}, events:['materials']}, 400);
+  await studentPush('two', {subscription, events:[]});
+  assert.deepEqual((await studentPush('one', {endpoint:subscription.endpoint})).events, ['homework','feedback']);
+  await studentPush('one', {subscription, events:[]});
+  assert.deepEqual((await studentPush('one', {endpoint:subscription.endpoint})).events, []);
   const bytes=Buffer.from('ordinary lesson attachment');
   const photo=await (await req('/api/s/'+links.one.token+'/upload',{method:'POST',headers:{'Content-Type':'image/png'},body:bytes})).json();
   await req('/api/s/'+links.one.token+'/submit',{method:'POST',body:JSON.stringify({lessonId:'math',files:[photo.id]})});
