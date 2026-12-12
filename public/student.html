@@ -9,6 +9,45 @@
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/practice-stats.css">
+<script>
+(() => {
+  const key = "helenmath.student.appearance";
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const root = document.documentElement;
+  const read = () => {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; }
+    catch { return {}; }
+  };
+  let settings = read();
+  function apply() {
+    const color = ["light","dark"].includes(settings.color) ? settings.color : "system";
+    root.dataset.cabinetColor = color === "system" ? (system.matches ? "dark" : "light") : color;
+    root.dataset.cabinetSeason = settings.festive === true ? "new-year" : "";
+    document.dispatchEvent(new Event("cabinet-appearance"));
+  }
+  apply();
+  system.addEventListener("change", apply);
+  window.addEventListener("storage", event => {
+    if (event.key === key || event.key === null) { settings = read(); apply(); }
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    const dialog = document.querySelector("#appearance");
+    const color = dialog.querySelector("#appearance-color");
+    const festive = dialog.querySelector("#appearance-festive");
+    document.querySelector(".appearance-open").addEventListener("click", () => {
+      color.value = ["light","dark"].includes(settings.color) ? settings.color : "system";
+      festive.checked = settings.festive === true;
+      dialog.showModal();
+    });
+    dialog.addEventListener("change", () => {
+      settings = { color: color.value, festive: festive.checked };
+      apply();
+      try { localStorage.setItem(key, JSON.stringify(settings)); }
+      catch {}
+    });
+  });
+})();
+</script>
 <style>
 :root{
   color-scheme:light;
@@ -18,15 +57,21 @@
   --miss:#a42e19; --miss-soft:#fbe4dd; --wait:#5e536e; --wait-soft:#f0eaf6;
   --intro-start:#eee4fa; --intro-end:#fcfaff; --brand-accent:#983966;
 }
-@media (prefers-color-scheme:dark){
-  :root{
+:root[data-cabinet-color="dark"]{
     color-scheme:dark;
     --paper:#17121f; --surface:#211a2c; --text:#f0eaf7; --muted:#c0b4cd; --line:#40354c;
     --ink:#d8aff5; --ink-soft:#39284b; --on-ink:#21132e;
     --ok:#73d5a0; --ok-soft:#1b352b; --part:#efc480; --part-soft:#3c2d1f;
     --miss:#ffa590; --miss-soft:#432822; --wait:#c0b4cd; --wait-soft:#332941;
     --intro-start:#352343; --intro-end:#241b2f; --brand-accent:#eca9ce;
-  }
+}
+:root[data-cabinet-season="new-year"]{
+  --paper:#f6f7fa; --intro-start:#e5f1eb; --intro-end:#faf4fc;
+  --festive-edge:linear-gradient(90deg,#39785f 0 42%,#b8853a 42% 58%,#703b94 58%);
+}
+:root[data-cabinet-color="dark"][data-cabinet-season="new-year"]{
+  --paper:#181721; --intro-start:#1d332e; --intro-end:#2c203a;
+  --festive-edge:linear-gradient(90deg,#79af95 0 42%,#e0b56d 42% 58%,#c997e8 58%);
 }
 body{background-image:none}
 .wrap{max-width:900px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:16px}
@@ -42,6 +87,7 @@ body{background-image:none}
 .cab-announcements p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .cab-announcements p+p{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
 .cab-bar{position:sticky;top:0;z-index:4;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 3px 14px #301a4c0a}
+.cab-bar::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--festive-edge,transparent);pointer-events:none}
 .cab-bar-inner{width:min(1120px,100%);min-height:68px;margin:auto;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .cab-brand{font:700 29px/1 Georgia,serif;letter-spacing:-.04em;color:var(--text);text-decoration:none;white-space:nowrap}
 .cab-brand span{color:var(--brand-accent)}
@@ -49,20 +95,29 @@ body{background-image:none}
 .tabs a{padding:10px 12px;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
 .tabs a:hover{background:var(--paper);color:var(--ink)}
 .tabs a[aria-current="page"]{background:var(--ink-soft);color:var(--ink)}
-.cab-toggle,.student-push-open{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;flex:none}
+.cab-toggle,.student-push-open,.appearance-open{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;flex:none}
 .cab-toggle{display:none}
-.cab-toggle svg,.student-push-open svg{width:23px;height:23px}
-.student-push-open{order:1}
-.student-push-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100% - 28px);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
-.student-push-dialog::backdrop{background:#1b102868}
+.cab-toggle svg,.student-push-open svg,.appearance-open svg{width:23px;height:23px}
+.cab-actions{order:1;display:flex;gap:8px;align-items:center}
+.appearance-open{width:auto;display:inline-flex;gap:6px;padding:0 9px;font-size:14px;font-weight:600}
+.student-push-dialog,.appearance-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100% - 28px);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.student-push-dialog::backdrop,.appearance-dialog::backdrop{background:#1b102868}
+.appearance-dialog form{display:grid;gap:14px}
+.appearance-dialog select{display:block;width:100%;margin-top:4px;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.appearance-dialog .season-choice{display:flex;align-items:center;gap:8px}
+.appearance-dialog input{width:18px;height:18px;accent-color:var(--ink)}
+.appearance-dialog button{justify-self:start}
 .student-push-dialog form{display:grid;gap:12px}
 .student-push-dialog label{display:flex;align-items:center;gap:10px;min-height:24px}
 .student-push-dialog input{width:18px;height:18px;accent-color:var(--ink)}
 .student-push-dialog p{margin:0}
 .student-push-actions{display:flex;gap:8px;flex-wrap:wrap}
-@media (max-width:960px){
-  .cab-bar-inner{min-height:62px;padding:8px 16px}
-  .student-push-open{order:0;margin-left:auto}
+@media (max-width:1040px){
+  .cab-bar-inner{min-height:62px;padding:8px 12px;gap:8px}
+  .cab-brand{font-size:clamp(22px,7vw,29px)}
+  .cab-actions{order:0;margin-left:auto}
+  .appearance-open{width:44px;justify-content:center;padding:0}
+  .appearance-open span{display:none}
   .cab-toggle{display:grid}
   .tabs{display:none;position:absolute;inset:calc(100% + 6px) 12px auto;max-height:calc(100dvh - 76px);overflow:auto;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #301a4c22}
   .cab-toggle[aria-expanded="true"] + .tabs{display:grid}
@@ -198,11 +253,12 @@ h2{font-size:16px;margin:0 0 10px}
 @media (max-width:600px){.v-task{grid-template-columns:1fr}.v-n{font-size:16px}}
 /* задания */
 .cat h2{margin:4px 0 10px}
-.bank-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-@media(max-width:500px){.bank-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.bank-tabs a{display:grid;place-items:center;min-height:44px;padding:5px 4px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:clamp(14px,2.4vw,16px);font-weight:600;text-align:center}
-.bank-tabs a[aria-current="page"]{background:#eee4fa;color:var(--ink)}
-.bank-frame{display:block;width:100%;height:280px;border:0}
+.bank-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bank-tabs a{flex:1;display:grid;place-items:center;min-height:44px;padding:5px 4px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:clamp(14px,2.4vw,16px);font-weight:600;text-align:center}
+.bank-tabs a[hidden]{display:none}
+.bank-tabs a[aria-current="page"]{background:var(--ink-soft);color:var(--ink)}
+.wrap.ege-bank .top{display:none}
+.bank-frame{display:block;width:100%;height:280px;border:0;border-radius:12px}
 .bank-exam{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-weight:600}
 .bank-exam select{font:inherit;color:var(--ink);min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
 .bank-heading{margin:0 0 12px}
@@ -278,9 +334,15 @@ h2{font-size:16px;margin:0 0 10px}
 <header class="cab-bar" id="cab-bar" hidden>
   <div class="cab-bar-inner">
     <a class="cab-brand" href="#home" aria-label="HelenMath, главная кабинета">Helen<span>Math</span></a>
-    <button class="student-push-open" type="button" aria-label="Уведомления" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-    </button>
+    <div class="cab-actions">
+      <button class="appearance-open" type="button" aria-label="Оформление" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.2a8.8 8.8 0 0 1-10.9-10.9A8.8 8.8 0 1 0 20.7 14.2Z"/></svg>
+        <span>Оформление</span>
+      </button>
+      <button class="student-push-open" type="button" aria-label="Уведомления" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+      </button>
+    </div>
     <button class="cab-toggle" type="button" aria-label="Меню кабинета" aria-expanded="false" aria-controls="cab-tabs">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
@@ -288,6 +350,20 @@ h2{font-size:16px;margin:0 0 10px}
   </div>
 </header>
 <main class="wrap" id="app"><div class="panel empty">Загружаю кабинет…</div></main>
+<dialog id="appearance" class="appearance-dialog" aria-labelledby="appearance-title">
+  <h2 id="appearance-title">Оформление</h2>
+  <form method="dialog">
+    <label>Тема
+      <select id="appearance-color">
+        <option value="system">Как на устройстве</option>
+        <option value="light">Светлая</option>
+        <option value="dark">Тёмная</option>
+      </select>
+    </label>
+    <label class="season-choice"><input type="checkbox" id="appearance-festive"> Новогоднее оформление</label>
+    <button class="btn ghost">Готово</button>
+  </form>
+</dialog>
 <dialog class="student-push-dialog" aria-labelledby="student-push-title">
   <h2 id="student-push-title">Уведомления</h2>
   <form>
@@ -685,7 +761,7 @@ function renderTaskBank(){
   return '<section id="task-bank" aria-label="Банк заданий">'+
     '<nav class="bank-tabs" aria-label="Разделы банка заданий">'+
       '<a href="#tasks" data-bank-tab="catalog">Каталог</a>'+
-      '<a href="#tasks-training" data-bank-tab="training">Тренировка</a>'+
+      '<a href="#tasks-training" data-bank-tab="training"'+(BANK_EXAM==="ege"?" hidden":"")+'>Тренировка</a>'+
       '<a href="#tasks-materials" data-bank-tab="materials">Материалы</a>'+
     '</nav>'+
     '<div id="bank-catalog" hidden>'+examChoice+'<iframe class="bank-frame" title="Банк заданий"></iframe></div>'+
@@ -696,11 +772,22 @@ function setBankFrameMode(frame){
   var api=frame.contentWindow&&frame.contentWindow.HelenMathCatalog;
   if(api){api.setMode(BANK_VIEW==="training");frame.dataset.mode=BANK_VIEW;}
 }
+function syncBankAppearance(){
+  var frame=$(".bank-frame");
+  var root=frame&&frame.contentDocument&&frame.contentDocument.documentElement;
+  if(!root)return;
+  root.dataset.cabinetColor=document.documentElement.dataset.cabinetColor;
+  root.dataset.cabinetSeason=document.documentElement.dataset.cabinetSeason;
+}
+document.addEventListener("cabinet-appearance",syncBankAppearance);
 function syncTaskBank(){
   var bank=$("#task-bank");
   if(!bank)return;
+  $("#app").classList.toggle("ege-bank",BANK_EXAM==="ege");
+  var currentTab=BANK_EXAM==="ege"&&BANK_VIEW==="training"?"catalog":BANK_VIEW;
   bank.querySelectorAll("[data-bank-tab]").forEach(function(link){
-    if(link.dataset.bankTab===BANK_VIEW)link.setAttribute("aria-current","page");
+    if(link.dataset.bankTab==="training")link.hidden=BANK_EXAM==="ege";
+    if(link.dataset.bankTab===currentTab)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
   var materials=BANK_VIEW==="materials";
@@ -713,7 +800,7 @@ function syncTaskBank(){
   }
   var frame=catalog.querySelector("iframe");
   if(!frame.hasAttribute("src")){
-    frame.addEventListener("load",function(){delete frame.dataset.mode;setBankFrameMode(frame);});
+    frame.addEventListener("load",function(){delete frame.dataset.mode;setBankFrameMode(frame);syncBankAppearance();});
   }
   if(frame.dataset.exam!==BANK_EXAM){
     frame.dataset.exam=BANK_EXAM;
@@ -896,6 +983,7 @@ function render(){
     (paid?'<p class="paid-until">Оплачено до <time datetime="'+esc(paid)+'">'+esc(fmtDay(paid)+' '+paid.slice(0,4))+'</time></p>':'')+'</header>';
   h+=VIEW==="lessons"?renderLessons():VIEW==="homework"?renderHomework():VIEW==="stats"?renderStats():VIEW==="tasks"?renderTaskBank():VIEW==="variants"?renderVariants():VIEW==="variant"?renderVariant():renderHome();
   $("#app").innerHTML=h;
+  $("#app").classList.remove("ege-bank");
   if(VIEW==="tasks")syncTaskBank();
   if(window.feedbackMath)document.querySelectorAll(".fb-text").forEach(function(reply){
     window.feedbackMath.render(reply,reply.textContent,linkify);
@@ -935,7 +1023,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape")closeCabinetMenu(cabBar.contains(document.activeElement));
 });
-window.matchMedia("(max-width:960px)").addEventListener("change",function(){closeCabinetMenu(false);});
+window.matchMedia("(max-width:1040px)").addEventListener("change",function(){closeCabinetMenu(false);});
 function route(){
   closeCabinetMenu(false);
   var hsh=location.hash.slice(1);

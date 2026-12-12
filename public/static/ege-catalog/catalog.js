@@ -6,12 +6,16 @@
   const selected = new Set();
   const pagers = [...document.querySelectorAll(".catalog-pages")];
   const embedded = window.parent !== window && new URLSearchParams(location.search).get("embedded") === "1";
+  const unified = embedded && /^\/s\/[\w-]{10,64}\/practice\/?$/.test(location.pathname);
+  const examNumbers = Object.keys(bank.exam_positions).map(Number);
+  const partButtons = [...$("exam-parts").querySelectorAll("button")];
   const plurals = new Intl.PluralRules("ru");
   let ordered = fipi, pool = [], pages = [], current = 0;
   let isTraining = false, draw = null;
   let advancedCount = 0;
   let typesetText = null;
   let practice = null, filtered = [];
+  let part = "all";
 
   function node(tag, text, cls) {
     const element = document.createElement(tag);
@@ -30,6 +34,7 @@
   const matchesSource = t => $("bank").value === "all" || t.source === $("bank").value;
   const matchesRole = t => t.source === "fipi" || !$("advanced-role").value || t.role === $("advanced-role").value;
   const sectionOf = code => code.split(".")[0];
+  const matchesPart = n => part === "all" || (n != null && (part === "first" ? n <= 12 : n >= 13));
 
   function groupBy(rows, field) {
     const groups = new Map();
@@ -47,7 +52,7 @@
     if ([...select.options].some(o => o.value === previous)) select.value = previous;
   }
   function refreshThemes() {
-    const scope = ordered.filter(t => matchesSource(t) && matchesRole(t) && matchesExam(t, $("exam").value));
+    const scope = ordered.filter(t => matchesPart(t.exam_number) && matchesSource(t) && matchesRole(t) && matchesExam(t, $("exam").value));
     const themes = new Set(scope.map(t => t.theme).filter(Boolean));
     replaceOptions($("theme"), "Все темы", [...themes].map(title => [title, title]));
   }
@@ -59,7 +64,7 @@
     const query = $("query").value.trim().toUpperCase();
     const exam = $("exam").value, theme = $("theme").value;
     const section = $("section").value, kind = $("kind").value;
-    filtered = ordered.filter(t => matchesSource(t) && matchesRole(t) && matchesExam(t, exam) &&
+    filtered = ordered.filter(t => matchesPart(t.exam_number) && matchesSource(t) && matchesRole(t) && matchesExam(t, exam) &&
       (!theme || t.theme === theme) && t.id.toUpperCase().includes(query) &&
       (!kind || t.answer_type === kind) &&
       (!section || t.topic_codes.some(c => sectionOf(c) === section)));
@@ -78,6 +83,7 @@
       pool = visible;
       return;
     }
+    if (unified) $("practice-progress").hidden = !checkable.length;
     const state = $("practice-state").value;
     const solved = checkable.filter(t => practice.solved.has(t.key));
     pool = visible.filter(t => state === "all" || practice.solved.has(t.key) === (state === "solved"));
@@ -87,7 +93,7 @@
     $("repeat-practice").textContent = pool.length ? "Добавить решённые" : "Повторить решённые";
   }
   function showRows() {
-    const visible = isTraining ? (draw || []) : pool;
+    const visible = unified ? (draw || pool) : isTraining ? (draw || []) : pool;
     pages = []; current = 0;
     for (let i = 0; i < visible.length; i += 10) pages.push(visible.slice(i, i + 10));
     render();
@@ -135,6 +141,7 @@
     article.append(meta, statement(t));
     if (practice && practice.keys.has(t.key)) article.append(answerForm(t));
     else if (/разв[её]рнут/i.test(t.answer_type)) article.append(node("p", "Задание с развёрнутым ответом. Автопроверки нет.", "type"));
+    else if (unified && practice) article.append(node("p", "Автопроверки пока нет.", "type"));
     if (t.source === "fipi") {
       const details = node("details", null, "topic-details"), origin = node("p");
       if (t.exam_number_sources.length) {
@@ -155,19 +162,20 @@
     return window.HelenMathAnswer.createForm(task.key, practice, () => {
       updatePracticePool();
       $("draw").disabled = !pool.length;
+      if (unified) syncDrawPlan();
     });
   }
   function syncActions() {
     $("clear").disabled = $("print").disabled = !selected.size;
     $("print").textContent = "Печать подборки (" + selected.size + ")";
-    $("printDraw").hidden = !isTraining || !draw?.length;
+    $("printDraw").hidden = !(unified || isTraining) || !draw?.length;
   }
   function render() {
     $("list").replaceChildren(...(pages[current] || []).map(card));
     let count = "Найдено заданий — " + pool.length.toLocaleString("ru-RU");
-    if (isTraining && draw) {
+    if ((unified || isTraining) && draw) {
       count = "В тренировке — " + tasksLabel(draw.length);
-      if (trainingUsesAmount() && $("amount").valueAsNumber > draw.length) {
+      if (!unified && trainingUsesAmount() && $("amount").valueAsNumber > draw.length) {
         count += " · все доступные";
       }
     }
@@ -183,8 +191,12 @@
     } else if (isTraining && !draw) {
       $("list").append(node("p", "Выберите параметры и нажмите «Собрать тренировку»."));
     }
-    $("draw").textContent = draw ? "Собрать заново" : "Собрать тренировку";
+    $("draw").textContent = draw ? "Собрать заново" : part === "all" ? "Собрать тренировку" : "Собрать часть";
     $("draw").disabled = !pool.length;
+    if (unified) {
+      $("back-to-catalog").hidden = !draw;
+      syncDrawPlan();
+    }
     for (const pager of pagers) {
       pager.hidden = pages.length < 2;
       const select = pager.querySelector("[data-page]");
@@ -197,19 +209,36 @@
     }
     syncActions();
   }
+  function syncDrawPlan() {
+    $("advanced-note").hidden = !advancedCount || $("bank").value === "fipi";
+    const details = [];
+    if (part === "all") {
+      const count = Math.min($("amount").valueAsNumber || 0, pool.length);
+      details.push(tasksLabel(count) + " из найденных");
+    } else {
+      const present = new Set((draw || pool).map(t => t.exam_number));
+      const missing = examNumbers.filter(n => matchesPart(n) && !present.has(n));
+      details.push((part === "first" ? "Первая" : "Вторая") + " часть · по одному заданию каждого номера");
+      if (missing.length) details.push("Нет подходящих заданий № " + missing.join(", "));
+    }
+    if ($("theme").value) details.push($("theme").value);
+    $("draw-plan").textContent = details.join(" · ");
+  }
+  function samplePreferNew(rows, count) {
+    if (!practice?.savesProgress) return sample(rows, count);
+    const picks = sample(rows.filter(t => !practice.solved.has(t.key)), count);
+    if (picks.length < count) picks.push(...sample(rows.filter(t => practice.solved.has(t.key)), count - picks.length));
+    return picks;
+  }
   function makeDraw() {
-    const mode = $("strategy").value;
     let picks;
-    if (mode === "sample") {
-      const n = Math.min($("amount").valueAsNumber, pool.length);
-      const newTasks = practice?.savesProgress ? pool.filter(t => !practice.solved.has(t.key)) : pool;
-      picks = sample(newTasks, n);
-      if (practice?.savesProgress && picks.length < n) picks.push(...sample(pool.filter(t => practice.solved.has(t.key)), n - picks.length));
+    if (trainingUsesAmount()) {
+      picks = samplePreferNew(pool, Math.min($("amount").valueAsNumber, pool.length));
     } else {
       const groups = groupBy(pool, "exam_number");
       picks = [];
       for (const [key, tasks] of groups) {
-        if (key != null) picks.push(tasks[Math.floor(Math.random() * tasks.length)]);
+        if (key != null) picks.push(...(unified ? samplePreferNew(tasks, 1) : sample(tasks, 1)));
       }
     }
     const chosen = new Set(picks.map(t => t.key));
@@ -225,7 +254,7 @@
     return shuffled.slice(0, n);
   }
   function setMode(training) {
-    if (isTraining === training) return;
+    if (unified || isTraining === training) return;
     isTraining = training;
     $("train").setAttribute("aria-pressed", String(training));
     $("browse").setAttribute("aria-pressed", String(!training));
@@ -237,7 +266,7 @@
   }
   window.HelenMathPrint.bind({
     exam:"ЕГЭ", title:"Профильная математика", tasks:() => ordered, key:t => t.key, selected,
-    training:() => isTraining && draw || [],
+    training:() => draw || [],
     describe:t => ({code:codeLabel(t), body:statement(t), extended:/разв[её]рнут/i.test(t.answer_type)}),
   });
   $("clear").onclick = () => {selected.clear(); render();};
@@ -257,7 +286,7 @@
   $("train").onclick = () => setMode(true);
   $("setup").onsubmit = event => {event.preventDefault(); if (pool.length) makeDraw();};
   function trainingUsesAmount() {
-    return $("strategy").value === "sample";
+    return unified ? part === "all" : $("strategy").value === "sample";
   }
   function syncTrainingAmount() {
     $("amountField").hidden = $("amount").disabled = !trainingUsesAmount();
@@ -266,7 +295,11 @@
     syncTrainingAmount();
     draw = null; updatePracticePool(); showRows();
   };
-  $("amount").oninput = () => {draw = null; updatePracticePool(); showRows();};
+  $("amount").oninput = () => {
+    if (unified) syncDrawPlan();
+    else {draw = null; updatePracticePool(); showRows();}
+  };
+  $("back-to-catalog").onclick = () => {draw = null; showRows(); $("draw").focus();};
   $("practice-state").onchange = refreshPool;
   $("repeat-practice").onclick = () => {
     $("practice-state").value = "all";
@@ -355,8 +388,27 @@
     replaceOptions($("kind"), "Любой тип ответа", kinds.map(k => [k,k]));
     refreshThemes(); summary(); refreshPool();
   }
-  for (const n of Object.keys(bank.exam_positions).map(Number)) $("exam").add(new Option(examTitle(n),n));
-  if (fipi.some(t => !t.exam_number)) $("exam").add(new Option("Без номера ЕГЭ","unknown"));
+  function refreshNumbers() {
+    const numbers = examNumbers.filter(matchesPart).map(n => [String(n), examTitle(n)]);
+    if (part === "all" && fipi.some(t => !t.exam_number)) numbers.push(["unknown", "Без номера ЕГЭ"]);
+    replaceOptions($("exam"), "Все номера", numbers);
+  }
+  if (unified) {
+    document.body.classList.add("unified-catalog");
+    $("exam-parts").hidden = $("setup").hidden = $("draw-plan").hidden = false;
+    $("strategy-field").hidden = true;
+    document.querySelector(".more .extra-fields").append($("practice-state-field"));
+    for (const button of partButtons) button.onclick = () => {
+      if (part === button.dataset.part) return;
+      part = button.dataset.part;
+      for (const item of partButtons) item.setAttribute("aria-pressed", String(item === button));
+      for (const id of ["exam", "theme", "query", "section", "kind", "advanced-role"]) $(id).value = "";
+      refreshNumbers();
+      syncTrainingAmount();
+      selectExam("", true);
+    };
+  }
+  refreshNumbers();
   for (const [code,label] of Object.entries(bank.sections)) {
     if (Object.keys(bank.topics).some(c => sectionOf(c) === code)) $("section").add(new Option(code + ". " + label,code));
   }
