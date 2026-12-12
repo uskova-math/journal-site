@@ -10,46 +10,19 @@
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Журнал">
-<meta name="theme-color" content="#2446b8">
+<meta name="theme-color" content="#703b94">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* Layout: тетрадь в клетку. Шапка с группами, сводка «кто что не сдал», затем занятия карточками или таблицей */
-  --paper:#f3f5f9; --surface:#ffffff; --text:#18202e; --muted:#5b6578; --line:#d8dfe9;
-  --ink:#2446b8; --ink-soft:#e5ebfb; --on-ink:#ffffff;
-  --ok:#17834a; --ok-soft:#dff3e7; --part:#9a6200; --part-soft:#fbefd6;
-  --miss:#bd3618; --miss-soft:#fbe4dd; --wait:#5f6879; --wait-soft:#eaedf3;
-  --grid:rgba(36,70,184,.07);
   --font-display:"Unbounded","Golos Text",system-ui,sans-serif;
   --font-body:"Golos Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  color-scheme:light;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --paper:#10141c; --surface:#171d28; --text:#e5e9f1; --muted:#9ba5b6; --line:#2a3242;
-    --ink:#8ea8ff; --ink-soft:#1d2849; --on-ink:#0c1120;
-    --ok:#52c98a; --ok-soft:#153222; --part:#e6ae42; --part-soft:#3a2b0f;
-    --miss:#ff8462; --miss-soft:#3e1d14; --wait:#a3acbc; --wait-soft:#232a37;
-    --grid:rgba(142,168,255,.05);
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --paper:#10141c; --surface:#171d28; --text:#e5e9f1; --muted:#9ba5b6; --line:#2a3242;
-  --ink:#8ea8ff; --ink-soft:#1d2849; --on-ink:#0c1120;
-  --ok:#52c98a; --ok-soft:#153222; --part:#e6ae42; --part-soft:#3a2b0f;
-  --miss:#ff8462; --miss-soft:#3e1d14; --wait:#a3acbc; --wait-soft:#232a37;
-  --grid:rgba(142,168,255,.05);
-  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
 body{
   background-color:var(--paper);
-  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
-  background-size:22px 22px;
   color:var(--text); font-family:var(--font-body); font-size:15px; line-height:1.5;
   min-height:100%;
 }
@@ -503,9 +476,26 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .v-pdf-tools{margin:8px 14px 0;font-size:14px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
+<link rel="stylesheet" href="/static/cabinet-appearance.css">
+<script src="/static/cabinet-appearance.js" data-storage="helenmath.teacher.appearance"></script>
 </head>
 <body>
+<aside class="cabinet-season-banner"><span>С Новым годом!</span><div class="cabinet-season-lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></aside>
 <main class="wrap" id="app"><div class="panel empty">Загружаю журнал…</div></main>
+<dialog id="appearance" class="appearance-dialog" aria-labelledby="appearance-title">
+  <h2 id="appearance-title">Оформление</h2>
+  <form method="dialog">
+    <label>Тема
+      <select id="appearance-color">
+        <option value="system">Как на устройстве</option>
+        <option value="light">Светлая</option>
+        <option value="dark">Тёмная</option>
+      </select>
+    </label>
+    <label class="season-choice"><input type="checkbox" id="appearance-festive"> Новогоднее оформление</label>
+    <button class="btn ghost">Готово</button>
+  </form>
+</dialog>
 <div id="modal"></div>
 <div id="viewer"></div>
 <script src="/static/site-shim.js"></script>
@@ -574,7 +564,7 @@ function render(){
   if((S.mode==="catalog"||S.mode==="variants")&&ae&&ae.tagName==="INPUT"&&ae.type==="text"&&ae.closest&&ae.closest("#app"))return;
   var h='<header class="top"><div><h1>Журнал групп</h1><p class="sub">Посещаемость и домашние задания</p></div>';
   if(S.db&&S.canWrite&&S.loaded.g)h+='<div class="top-btns">'+(window.SITE?'<button class="btn ghost" data-action="hw-open">Проверка домашек'+hwBadge()+'</button><button class="btn ghost" data-action="vt-open">Варианты</button><button class="btn ghost" data-action="cat-open">Банк заданий</button><button class="btn ghost" data-action="cabinet-open">Объявления и оплата</button>':'')+(S.groups.length?'<button class="btn ghost" data-action="links">Ссылки учеников</button>':'')+'<button class="btn ghost" data-action="groups">Группы и ученики</button></div>';
-  h+='<div class="site-links"><button class="link" data-action="push-open">Уведомления</button><button class="link" data-action="import">Перенос данных</button><button class="link" data-action="logout">Выйти</button><button class="link" data-action="logout-all">Выйти на всех устройствах</button></div>';
+  h+='<div class="site-links"><button type="button" class="link appearance-open" aria-haspopup="dialog">Оформление</button><button class="link" data-action="push-open">Уведомления</button><button class="link" data-action="import">Перенос данных</button><button class="link" data-action="logout">Выйти</button><button class="link" data-action="logout-all">Выйти на всех устройствах</button></div>';
   if(!window.SITE&&S.db&&S.loaded.l&&dl)h+='<div class="site-links"><button class="link" data-action="export">Экспорт для переезда</button></div>';
   h+='</header>';
   if(S.backupWarning)h+='<div class="notice" role="status">'+esc(S.backupWarning)+'</div>';
