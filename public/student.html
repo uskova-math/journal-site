@@ -9,71 +9,9 @@
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/practice-stats.css">
-<script>
-(() => {
-  const key = "helenmath.student.appearance";
-  const system = matchMedia("(prefers-color-scheme: dark)");
-  const root = document.documentElement;
-  const read = () => {
-    try { return JSON.parse(localStorage.getItem(key)) || {}; }
-    catch { return {}; }
-  };
-  let settings = read();
-  function apply() {
-    const color = ["light","dark"].includes(settings.color) ? settings.color : "system";
-    root.dataset.cabinetColor = color === "system" ? (system.matches ? "dark" : "light") : color;
-    root.dataset.cabinetSeason = settings.festive === true ? "new-year" : "";
-    document.dispatchEvent(new Event("cabinet-appearance"));
-  }
-  apply();
-  system.addEventListener("change", apply);
-  window.addEventListener("storage", event => {
-    if (event.key === key || event.key === null) { settings = read(); apply(); }
-  });
-  document.addEventListener("DOMContentLoaded", () => {
-    const dialog = document.querySelector("#appearance");
-    const color = dialog.querySelector("#appearance-color");
-    const festive = dialog.querySelector("#appearance-festive");
-    document.querySelector(".appearance-open").addEventListener("click", () => {
-      color.value = ["light","dark"].includes(settings.color) ? settings.color : "system";
-      festive.checked = settings.festive === true;
-      dialog.showModal();
-    });
-    dialog.addEventListener("change", () => {
-      settings = { color: color.value, festive: festive.checked };
-      apply();
-      try { localStorage.setItem(key, JSON.stringify(settings)); }
-      catch {}
-    });
-  });
-})();
-</script>
+<script src="/static/cabinet-appearance.js" data-storage="helenmath.student.appearance"></script>
+<link rel="stylesheet" href="/static/cabinet-appearance.css">
 <style>
-:root{
-  color-scheme:light;
-  --paper:#f8f4fc; --surface:#fff; --text:#272039; --muted:#62566f; --line:#ded7ef;
-  --ink:#703b94; --ink-soft:#eee4fa; --on-ink:#fff;
-  --ok:#176b3f; --ok-soft:#dff3e7; --part:#805300; --part-soft:#fbefd6;
-  --miss:#a42e19; --miss-soft:#fbe4dd; --wait:#5e536e; --wait-soft:#f0eaf6;
-  --intro-start:#eee4fa; --intro-end:#fcfaff; --brand-accent:#983966;
-}
-:root[data-cabinet-color="dark"]{
-    color-scheme:dark;
-    --paper:#17121f; --surface:#211a2c; --text:#f0eaf7; --muted:#c0b4cd; --line:#40354c;
-    --ink:#d8aff5; --ink-soft:#39284b; --on-ink:#21132e;
-    --ok:#73d5a0; --ok-soft:#1b352b; --part:#efc480; --part-soft:#3c2d1f;
-    --miss:#ffa590; --miss-soft:#432822; --wait:#c0b4cd; --wait-soft:#332941;
-    --intro-start:#352343; --intro-end:#241b2f; --brand-accent:#eca9ce;
-}
-:root[data-cabinet-season="new-year"]{
-  --paper:#f6f7fa; --intro-start:#e5f1eb; --intro-end:#faf4fc;
-  --festive-edge:linear-gradient(90deg,#39785f 0 42%,#b8853a 42% 58%,#703b94 58%);
-}
-:root[data-cabinet-color="dark"][data-cabinet-season="new-year"]{
-  --paper:#181721; --intro-start:#1d332e; --intro-end:#2c203a;
-  --festive-edge:linear-gradient(90deg,#79af95 0 42%,#e0b56d 42% 58%,#c997e8 58%);
-}
-body{background-image:none}
 .wrap{max-width:900px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:16px}
 .top{padding:22px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(112deg,var(--intro-start),var(--intro-end) 75%)}
 .top h1{font-size:22px;margin:0}
@@ -100,13 +38,8 @@ body{background-image:none}
 .cab-toggle svg,.student-push-open svg,.appearance-open svg{width:23px;height:23px}
 .cab-actions{order:1;display:flex;gap:8px;align-items:center}
 .appearance-open{width:auto;display:inline-flex;gap:6px;padding:0 9px;font-size:14px;font-weight:600}
-.student-push-dialog,.appearance-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100% - 28px);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
-.student-push-dialog::backdrop,.appearance-dialog::backdrop{background:#1b102868}
-.appearance-dialog form{display:grid;gap:14px}
-.appearance-dialog select{display:block;width:100%;margin-top:4px;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
-.appearance-dialog .season-choice{display:flex;align-items:center;gap:8px}
-.appearance-dialog input{width:18px;height:18px;accent-color:var(--ink)}
-.appearance-dialog button{justify-self:start}
+.student-push-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100% - 28px);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.student-push-dialog::backdrop{background:#1b102868}
 .student-push-dialog form{display:grid;gap:12px}
 .student-push-dialog label{display:flex;align-items:center;gap:10px;min-height:24px}
 .student-push-dialog input{width:18px;height:18px;accent-color:var(--ink)}
@@ -349,6 +282,7 @@ h2{font-size:16px;margin:0 0 10px}
     <nav class="tabs" id="cab-tabs" aria-label="Разделы кабинета"></nav>
   </div>
 </header>
+<aside class="cabinet-season-banner"><span>С Новым годом!</span><div class="cabinet-season-lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></aside>
 <main class="wrap" id="app"><div class="panel empty">Загружаю кабинет…</div></main>
 <dialog id="appearance" class="appearance-dialog" aria-labelledby="appearance-title">
   <h2 id="appearance-title">Оформление</h2>
