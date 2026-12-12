@@ -17,11 +17,18 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || '/t/', self.location.origin).href;
+  const url = new URL((e.notification.data && e.notification.data.url) || '/t/', self.location.origin);
+  if (url.origin !== self.location.origin) return;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const c of list) {
-      if (c.url.indexOf('/t/') >= 0 && 'focus' in c) { c.postMessage({ type: 'refresh' }); return c.focus(); }
+      if (url.pathname === '/t/' && new URL(c.url).pathname === '/t/' && 'focus' in c) {
+        c.postMessage({ type: 'refresh' });
+        return c.focus();
+      }
+      if (url.pathname.startsWith('/s/') && new URL(c.url).pathname.replace(/\/$/, '') === url.pathname.replace(/\/$/, '') && 'focus' in c) {
+        return c.navigate(url.href).then(() => c.focus()).catch(() => self.clients.openWindow(url.href));
+      }
     }
-    return self.clients.openWindow(url);
+    return self.clients.openWindow(url.href);
   }));
 });

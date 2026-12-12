@@ -558,6 +558,42 @@ function dateLabel(d) {
 }
 function photos(n) { return n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'файл' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'файла' : 'файлов'); }
 
+const STUDENT_PUSH = {
+  materials: ['Добавлены материалы урока', 'В кабинете появились записи с доски или видео.'],
+  homework: ['Добавлено домашнее задание', 'Откройте кабинет, чтобы посмотреть задание.'],
+  feedback: ['Домашнее задание проверено', 'В кабинете есть ответ преподавателя.'],
+};
+function notifyStudent(sid, type, lid) {
+  const tok = linkFor(sid);
+  if (!tok || !studentCtx(tok)) return;
+  const [title, body] = STUDENT_PUSH[type];
+  push.notifySoon({
+    title, body, url: '/s/' + tok + '/#l-' + encodeURIComponent(lid), tag: type + '-' + lid,
+  }, { token: fileCredential(tok), type });
+}
+function addedAttachments(before, after) {
+  const ids = new Set((Array.isArray(before) ? before : []).map(f => f?.id || f?.url).filter(Boolean));
+  return Array.isArray(after) && after.some(f => (f?.id || f?.url) && !ids.has(f.id || f.url));
+}
+function notifyStudentDocument(coll, id, before, after) {
+  if (coll === 'lessons') {
+    const sameGroup = before?.groupId === after.groupId ? before : {};
+    const materials = (!!after.video && after.video !== sameGroup.video) || addedAttachments(sameGroup.board, after.board);
+    const homework = !after.noHw && ((!!after.hw && (sameGroup.noHw || after.hw !== sameGroup.hw)) ||
+      addedAttachments(sameGroup.noHw ? [] : sameGroup.files, after.files));
+    if (!materials && !homework) return;
+    for (const student of getDoc('groups', after.groupId)?.students || []) {
+      if (materials) notifyStudent(student.id, 'materials', id);
+      if (homework) notifyStudent(student.id, 'homework', id);
+    }
+  }
+  if (coll === 'submissions' && after.fb?.at && before?.fb?.at !== after.fb.at &&
+      after.studentId && after.lessonId && groupsForStudent(after.studentId)
+        .some(g => g.id === getDoc('lessons', after.lessonId)?.groupId)) {
+    notifyStudent(after.studentId, 'feedback', after.lessonId);
+  }
+}
+
 const STUDENT_TYPES = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf)$/;
 async function studentApi(req, res, tok, action) {
   const ctx = studentCtx(tok);
@@ -575,6 +611,14 @@ async function studentApi(req, res, tok, action) {
     return json(res, 200, { id: f.id, url: f.url, name: name.slice(0, 200), type: f.contentType, size: f.sizeBytes });
   }
   const body = await readJson(req);
+  if (action === 'push') {
+    const binding = fileCredential(tok);
+    if (body.events === undefined) return json(res, 200, { key: push.publicKey(), events: push.studentChoices(binding, body.endpoint) });
+    const host = String(req.headers.host || 'localhost');
+    const contact = /^(localhost|127\.|\[::1\])/.test(host) ? 'mailto:noreply@example.com' : 'https://' + host;
+    const events = push.saveStudentChoices(binding, body.subscription, body.events, contact);
+    return json(res, 200, { events });
+  }
   if (action === 'check') {
     const vid = String(body.variantId || '');
     const v = variantFor(vid, ctx.gids);
@@ -1107,6 +1151,17 @@ async function handle(req, res) {
     return send(res, 200, image, {'Content-Type':'image/webp', 'Cache-Control':'private, no-store'});
   }
 
+  if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})\/(sw\.js|manifest\.webmanifest)$/.exec(p)) && m === 'GET') {
+    if (!studentCtx(mm[1])) return send(res, 404, '', { 'Cache-Control': 'no-store' });
+    if (mm[2] === 'sw.js') return sendStatic(res, path.join(PUBLIC, 'sw.js'), { 'Cache-Control': 'no-cache' });
+    const scope = '/s/' + mm[1] + '/';
+    return send(res, 200, JSON.stringify({
+      name: 'HelenMath · Кабинет ученика', short_name: 'HelenMath', lang: 'ru',
+      id: scope, start_url: scope, scope, display: 'standalone',
+      background_color: '#f8f4fc', theme_color: '#703b94',
+      icons: [192, 512].map(size => ({ src: '/static/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' })),
+    }), { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-store' });
+  }
   if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})(\/practice)?\/?$/.exec(p)) && m === 'GET') {
     const row = Q.linkByTok.get(mm[1]);
     if (!row) return page(res, 'notfound.html');
@@ -1140,7 +1195,7 @@ async function handle(req, res) {
     if (!isTeacher(req)) return send(res, 404, '', { 'Cache-Control': 'no-store' });
     return serveFile(req, res, mm[1], url.searchParams.has('download'));
   }
-  if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/(upload|submit|remove|check|reveal)$/.exec(p)) && m === 'POST') {
+  if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/(upload|submit|remove|check|reveal|push)$/.exec(p)) && m === 'POST') {
     return studentApi(req, res, mm[1], mm[2]);
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/practice-progress$/.exec(p)) && (m === 'GET' || m === 'POST')) {
@@ -1217,13 +1272,19 @@ async function handle(req, res) {
       if (m === 'PUT') {
         const body = await readJson(req);
         if (!isPlain(body)) return json(res, 400, { error: 'Нужен объект.' });
-        putDoc(coll, id, body); return json(res, 200, { ok: true });
+        const cur = coll === 'lessons' || coll === 'submissions' ? getDoc(coll, id) : null;
+        putDoc(coll, id, body);
+        notifyStudentDocument(coll, id, cur, body);
+        return json(res, 200, { ok: true });
       }
       if (m === 'PATCH') {
         const body = await readJson(req);
         const cur = getDoc(coll, id);
         if (!cur) return json(res, 404, { error: 'Документ не найден.' });
-        putDoc(coll, id, merge(cur, body)); return json(res, 200, { ok: true });
+        const next = merge(coll === 'lessons' || coll === 'submissions' ? structuredClone(cur) : cur, body);
+        putDoc(coll, id, next);
+        notifyStudentDocument(coll, id, cur, next);
+        return json(res, 200, { ok: true });
       }
       if (m === 'DELETE') { Q.del.run(coll, id); return json(res, 200, { ok: true }); }
     }

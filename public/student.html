@@ -49,10 +49,20 @@ body{background-image:none}
 .tabs a{padding:10px 12px;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
 .tabs a:hover{background:var(--paper);color:var(--ink)}
 .tabs a[aria-current="page"]{background:var(--ink-soft);color:var(--ink)}
-.cab-toggle{display:none;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer}
-.cab-toggle svg{width:23px;height:23px}
-@media (max-width:860px){
+.cab-toggle,.student-push-open{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;flex:none}
+.cab-toggle{display:none}
+.cab-toggle svg,.student-push-open svg{width:23px;height:23px}
+.student-push-open{order:1}
+.student-push-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100% - 28px);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.student-push-dialog::backdrop{background:#1b102868}
+.student-push-dialog form{display:grid;gap:12px}
+.student-push-dialog label{display:flex;align-items:center;gap:10px;min-height:24px}
+.student-push-dialog input{width:18px;height:18px;accent-color:var(--ink)}
+.student-push-dialog p{margin:0}
+.student-push-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:960px){
   .cab-bar-inner{min-height:62px;padding:8px 16px}
+  .student-push-open{order:0;margin-left:auto}
   .cab-toggle{display:grid}
   .tabs{display:none;position:absolute;inset:calc(100% + 6px) 12px auto;max-height:calc(100dvh - 76px);overflow:auto;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #301a4c22}
   .cab-toggle[aria-expanded="true"] + .tabs{display:grid}
@@ -268,6 +278,9 @@ h2{font-size:16px;margin:0 0 10px}
 <header class="cab-bar" id="cab-bar" hidden>
   <div class="cab-bar-inner">
     <a class="cab-brand" href="#home" aria-label="HelenMath, главная кабинета">Helen<span>Math</span></a>
+    <button class="student-push-open" type="button" aria-label="Уведомления" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+    </button>
     <button class="cab-toggle" type="button" aria-label="Меню кабинета" aria-expanded="false" aria-controls="cab-tabs">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
@@ -275,11 +288,26 @@ h2{font-size:16px;margin:0 0 10px}
   </div>
 </header>
 <main class="wrap" id="app"><div class="panel empty">Загружаю кабинет…</div></main>
+<dialog class="student-push-dialog" aria-labelledby="student-push-title">
+  <h2 id="student-push-title">Уведомления</h2>
+  <form>
+    <p class="muted">Выберите, о чём сообщать на этом устройстве.</p>
+    <label><input type="checkbox" name="events" value="materials"> Добавлены материалы урока</label>
+    <label><input type="checkbox" name="events" value="homework"> Добавлено домашнее задание</label>
+    <label><input type="checkbox" name="events" value="feedback"> Домашнее задание проверено</label>
+    <p class="muted" role="status"></p>
+    <div class="student-push-actions">
+      <button class="btn" type="submit">Сохранить</button>
+      <button class="btn ghost" type="button" data-close>Закрыть</button>
+    </div>
+  </form>
+</dialog>
 <div id="viewer"></div>
 <div id="editor"></div>
 <script src="/static/feedback-math.js"></script>
 <script src="/static/practice-stats.js"></script>
 <script src="/static/variant-progress.js?v=2"></script>
+<script src="/static/student-push.js"></script>
 <script>
 (function(){
 "use strict";
@@ -486,7 +514,7 @@ function renderHome(){
   return h;
 }
 function renderLessons(){
-  var td=today(), ls=D.lessons.filter(function(l){return l.date<=td||l.hw||(l.files&&l.files.length);});
+  var td=today(), ls=D.lessons.filter(function(l){return l.date<=td||l.hw||l.video||(l.files&&l.files.length)||(l.board&&l.board.length);});
   if(!ls.length)return '<div class="panel empty">Занятий пока нет.</div>';
   return '<div class="filter"><input type="search" id="q" placeholder="Поиск по теме, например «векторы» или «№16»" aria-label="Поиск по занятиям"></div>'+
     '<div class="list" id="list">'+ls.map(lessonCard).join("")+'</div>';
@@ -908,7 +936,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape")closeCabinetMenu(cabBar.contains(document.activeElement));
 });
-window.matchMedia("(max-width:860px)").addEventListener("change",function(){closeCabinetMenu(false);});
+window.matchMedia("(max-width:960px)").addEventListener("change",function(){closeCabinetMenu(false);});
 function route(){
   closeCabinetMenu(false);
   var hsh=location.hash.slice(1);
