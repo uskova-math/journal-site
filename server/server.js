@@ -19,6 +19,7 @@ const { DatabaseSync } = require('node:sqlite');
 const push = require('./push');
 const { writeJson, createBackup } = require('./backup');
 const { readAdvancedCollection } = require('./advanced-collection');
+const { egeTheme } = require('./practice-topics');
 const totp = require('./totp');
 const variantProgress = require('../public/static/variant-progress');
 
@@ -409,21 +410,28 @@ async function practiceProgress(req, res, tok, exam) {
   putDoc('practice', sid, progress);
   return json(res, 200, {correct, solved:Boolean(solvedAt), canReveal:canRevealPractice(progress[body.key]), viewed:Boolean(previous.revealedAt)});
 }
-function practiceStats(sid) {
+function practiceStats(sid, teacher = false) {
   const rows = new Map();
+  let advancedTasks;
   for (const [key, record] of Object.entries(getDoc('practice', sid) || {})) {
     if (!record || !Number.isInteger(record.attempts) || record.attempts < 1) continue;
     const [source, id] = key.split(':');
-    let number, code = id;
+    const showDescription = teacher || record.solvedAt || record.revealedAt;
+    let number, description, code = id;
     if (source === 'fipi' || source === 'oge') {
       const task = source === 'fipi' ? practiceFipiIndex().byGuid.get(id.toLowerCase()) : ogeTask(key);
       number = task?.exam_number;
       code = task?.id ?? id;
+      if (showDescription) description = task?.description;
     }
     else if (source === 'advanced') {
       // The archive importer validates this ID format. Old results survive archive replacement.
       const match = /^pif-(\d{2})-\d{3}-(?:a|dz)$/.exec(id);
       if (match) number = Number(match[1]);
+      if (showDescription) {
+        advancedTasks ??= new Map(advancedCollection().rows.map(t => [t.id, t.prototype_title]));
+        description = advancedTasks.get(id);
+      }
     } else continue;
     const position = Number.isInteger(number) && number > 0 ? number : null;
     const group = source + ':' + position;
@@ -432,7 +440,8 @@ function practiceStats(sid) {
     row.tried++;
     if (record.solvedAt) row.solved++;
     row.attempts += record.attempts;
-    row.tasks.push({code, firstSolvedAttempt:firstPracticeSuccess(record), solved:Boolean(record.solvedAt), viewed:Boolean(record.revealedAt)});
+    row.tasks.push({code, ...(description ? {description} : {}), firstSolvedAttempt:firstPracticeSuccess(record),
+      solved:Boolean(record.solvedAt), viewed:Boolean(record.revealedAt)});
   }
   return [...rows.values()].sort((a,b) => (a.number ?? Infinity) - (b.number ?? Infinity));
 }
@@ -703,10 +712,15 @@ function advancedCollection() {
   }
   return bankCache.collection;
 }
-function practiceRows(prefix) {
-  return advancedCollection().rows.map(row => ({...row, images:row.images.map(({name, ...image}) => ({
-    ...image, src:prefix + name,
-  }))}));
+function practiceRows(prefix, student = false) {
+  const positions = practiceFipiIndex().positions;
+  return advancedCollection().rows.map(row => ({
+    ...row,
+    prototype_title:student ? positions[row.exam_number] : row.prototype_title,
+    images:row.images.map(({name, ...image}) => ({
+      ...image, ...(student ? {alt:'Условие задания'} : {}), src:prefix + name,
+    })),
+  }));
 }
 function practiceBankSummary() {
   return {tasks:advancedCollection().rows.length, answers:Object.keys(getDoc('settings', PRACTICE_BANK)?.answers || {}).length};
@@ -723,12 +737,19 @@ function putPracticeArchive(bytes) {
 }
 function practiceFipiIndex() {
   if (!fipiIndex) {
-    const js = fs.readFileSync(path.join(PUBLIC, 'static/ege-catalog/fipi-data.js'), 'utf8');
+    const js = fs.readFileSync(path.join(__dirname, 'fipi-catalog-source.js'), 'utf8');
     const data = JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1));
+    const publicTypes = Object.fromEntries(Object.entries(data.prototypes).map(([id, type]) =>
+      [id, {...type, title:egeTheme(id, type.exam_number, data.exam_positions[type.exam_number])}]));
     fipiIndex = {
       project:data.project,
+      positions:data.exam_positions,
+      publicScript:Buffer.from('window.HelenMathFipiData=' + JSON.stringify({...data, prototypes:publicTypes}) + ';'),
       byCode:new Map(data.tasks.map(row => [row.id.toUpperCase(), 'fipi:' + row.guid])),
-      byGuid:new Map(data.tasks.map(row => [row.guid.toLowerCase(), row])),
+      byGuid:new Map(data.tasks.map(row => [row.guid.toLowerCase(), {
+        id:row.id, guid:row.guid, exam_number:row.exam_number, answer_type:row.answer_type,
+        description:data.prototypes[row.prototype_id]?.title,
+      }])),
     };
   }
   return fipiIndex;
@@ -738,10 +759,12 @@ function practiceOgeIndex() {
   if (!ogeIndex) {
     const js = fs.readFileSync(path.join(PUBLIC, 'static/oge-catalog/catalog-data.js'), 'utf8');
     const data = JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1));
+    const scenarios = new Map(data.scenarios.map(s => [s.guid, s.topic]));
     ogeIndex = {
       project:data.project,
       byGuid:new Map(data.tasks.map(row => [row.guid.toLowerCase(), {
         guid:row.guid, id:row.id, answer_format:row.answer_format, exam_number:row.exam_number,
+        description:[scenarios.get(row.scenario_guid), ...row.topic_codes.map(code => data.topics[code])].filter(Boolean).join(' · '),
       }])),
     };
   }
@@ -1034,6 +1057,9 @@ async function handle(req, res) {
   }
   if (p === PRACTICE_PATH && (m === 'GET' || m === 'HEAD')) return practicePage(res);
   if (p === OGE_PRACTICE_PATH && (m === 'GET' || m === 'HEAD')) return practicePage(res, 'oge');
+  if (p === '/static/ege-catalog/fipi-data.js' && (m === 'GET' || m === 'HEAD')) {
+    return send(res, 200, practiceFipiIndex().publicScript, {'Content-Type':MIME_BY_EXT['.js'], 'Cache-Control':'no-cache'});
+  }
   if (p === '/api/fipi-practice' && (m === 'GET' || m === 'POST')) return publicFipiPractice(req, res);
   if (p === '/api/oge-practice' && (m === 'GET' || m === 'POST')) return publicFipiPractice(req, res, 'oge');
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
@@ -1132,7 +1158,7 @@ async function handle(req, res) {
     if (!gids.size) return json(res, 404, { error: 'Доступ к кабинету закрыт.' });
     const catalogs = catalogsForGroups(gids);
     return json(res, 200, usesAdvancedCollection(catalogs) ?
-      practiceRows('/student-files/' + row.student_id + '/advanced/') : []);
+      practiceRows('/student-files/' + row.student_id + '/advanced/', true) : []);
   }
   if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})$/.exec(p)) && m === 'GET') {
     const data = studentPayload(mm[1]);
@@ -1148,7 +1174,7 @@ async function handle(req, res) {
     if (m !== 'GET' && !String(req.headers['x-journal'] || '')) return json(res, 403, { error: 'Запрос отклонён.' });
     if (p === '/api/practice-bank' && m === 'GET') return json(res, 200, practiceBankSummary());
     if ((mm = /^\/api\/practice-bank\/stats\/([A-Za-z0-9_-]{1,64})$/.exec(p)) && m === 'GET') {
-      return json(res, 200, practiceStats(mm[1]));
+      return json(res, 200, practiceStats(mm[1], true));
     }
     if (p === '/api/practice-bank/tasks' && m === 'GET') return json(res, 200, practiceRows('/t/practice-media/'));
     if (p === '/api/practice-bank/print-answers' && m === 'POST') {

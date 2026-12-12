@@ -4,7 +4,6 @@
   const $ = id => document.getElementById(id);
   const byGuid = new Map(bank.tasks.map(task => [task.guid, task]));
   const scenarios = new Map(bank.scenarios.map(scenario => [scenario.guid, scenario]));
-  const taskTypes = new Map(window.HelenMathOgeTypes.flatMap((codes, index) => codes.map(code => [code, index])));
   const pagers = [...document.querySelectorAll(".catalog-pages")];
   const practicalPositions = [1, 2, 3, 4, 5];
   const positionTitles = {
@@ -19,15 +18,6 @@
   const pageSize = 8;
   const keyFor = task => "oge:" + task.guid;
   const selected = new Set();
-  function groupByType(tasks) {
-    const groups = new Map();
-    for (const task of tasks) {
-      const type = taskTypes.get(task.id.toUpperCase()) ?? task.guid;
-      if (!groups.has(type)) groups.set(type, []);
-      groups.get(type).push(task);
-    }
-    return groups;
-  }
   const wordIndex = new Map();
   let practice, training = false, draw = null, page = 1;
 
@@ -160,8 +150,7 @@
       list.replaceChildren(...(draw.group ? [sharedCondition(draw.group)] : []), ...draw.tasks.map(task => card(task, !draw.group)));
       return;
     }
-    let tasks = filteredTasks();
-    if (!practice?.savesProgress && $("one").checked) tasks = [...groupByType(tasks).values()].map(group => group[0]);
+    const tasks = filteredTasks();
     $("count").textContent = "Найдено заданий — " + tasks.length.toLocaleString("ru-RU");
     renderPagers(tasks.length);
     list.replaceChildren(...(tasks.length ? tasks.slice((page - 1) * pageSize, page * pageSize).map(task => card(task)) :
@@ -180,8 +169,7 @@
       const picked = randomItem(choices);
       return picked ? {group:picked.group, tasks:picked.slots.map(randomItem)} : {tasks:[]};
     }
-    let pool = filteredTasks().filter(canCheck);
-    if ($("strategy").value === "prototype") pool = [...groupByType(pool).values()].map(randomItem);
+    const pool = filteredTasks().filter(t => canCheck(t) || !t.answer_format);
     const amount = Math.min($("amount").valueAsNumber, pool.length);
     for (let i = 0; i < amount; i++) {
       const target = i + Math.floor(Math.random() * (pool.length - i));
@@ -199,7 +187,6 @@
     const set = training && $("strategy").value === "set";
     for (const id of ["position-field", "topic-field", "query-field"]) $(id).hidden = set;
     $("setup").hidden = !training;
-    $("compact-choice").hidden = training || practice?.savesProgress !== false;
     $("amount-field").hidden = $("amount").disabled = set;
     $("browse").setAttribute("aria-pressed", String(!training));
     $("train").setAttribute("aria-pressed", String(training));
@@ -218,8 +205,10 @@
   for (const topic of [...new Set(bank.scenarios.map(scenario => scenario.topic))].sort((a,b) => a.localeCompare(b,"ru"))) {
     $("scenario").add(new Option(topic, topic));
   }
-  for (const [code, title] of Object.entries(bank.topics).sort(([a],[b]) => a.localeCompare(b,"ru",{numeric:true}))) {
-    $("topic").add(new Option(code + " · " + title, code));
+  const sections = {"1":"Числа и вычисления","2":"Алгебраические выражения","3":"Уравнения, неравенства и текстовые задачи",
+    "4":"Последовательности","5":"Функции и графики","6":"Координаты","7":"Геометрия","8":"Вероятность и статистика"};
+  for (const [code, title] of Object.entries(sections)) {
+    $("topic").add(new Option(title, code));
   }
   for (const pager of pagers) {
     const select = pager.querySelector("[data-page]");
@@ -229,7 +218,6 @@
   }
   for (const id of ["position","scenario","topic","practice-state"]) $(id).onchange = refreshFilters;
   $("query").oninput = refreshFilters;
-  $("one").onchange = refreshFilters;
   $("strategy").onchange = updateMode;
   $("browse").onclick = () => setMode(false);
   $("train").onclick = () => setMode(true);
@@ -253,12 +241,7 @@
       $("practice-state-field").hidden = !savesProgress || !keys.length;
       $("practice-progress").hidden = !savesProgress || !keys.length;
       $("practice-preview-note").hidden = Boolean(keys.length);
-      if (!savesProgress) {
-        const strategy = $("strategy");
-        strategy.querySelector('[value="sample"]').text = "Могут встречаться похожие";
-        const different = strategy.querySelector('[value="prototype"]');
-        different.disabled = different.hidden = false;
-      } else if (training) $("practice-state").value = "unsolved";
+      if (savesProgress && training) $("practice-state").value = "unsolved";
       updateProgress();
       updateMode();
     },

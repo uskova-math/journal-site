@@ -9,10 +9,9 @@
   <link rel="stylesheet" href="/static/ege-catalog/catalog.css?v=20261210">
   <link rel="stylesheet" href="catalog.css?v=1">
   <script defer src="catalog-data.js?v=2"></script>
-  <script defer src="types.js?v=3"></script>
   <script defer src="/static/answer-field.js?v=3"></script>
   <script defer src="/static/practice-print.js?v=1"></script>
-  <script defer src="catalog.js?v=8"></script>
+  <script defer src="catalog.js?v=9"></script>
   <script defer src="/static/ege-catalog/student-practice.js?v=20261210"></script>
 </head>
 <body data-exam="oge">
@@ -35,7 +34,7 @@
       <option value="practical">Практические № 1–5</option>
     </select></label>
     <label id="scenario-field">Сюжет для № 1–5<select id="scenario"><option value="">Все сюжеты</option></select></label>
-    <label id="topic-field">Тема ФИПИ<select id="topic"><option value="">Все темы</option></select></label>
+    <label id="topic-field">Тема<select id="topic"><option value="">Все темы</option></select></label>
     <label id="query-field">Код или текст<input id="query" type="search" placeholder="Например, F2EFEB" autocomplete="off"></label>
     <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state">
       <option value="all">Показывать все</option><option value="unsolved">Только нерешённые</option><option value="solved">Только решённые</option>
@@ -44,7 +43,6 @@
   <form class="training" id="setup" hidden>
     <label>Как собрать тренировку<select id="strategy">
       <option value="sample">Случайные задания</option>
-      <option value="prototype" hidden disabled>Разные типы заданий</option>
       <option value="set">Комплект № 1–5</option>
     </select></label>
     <label id="amount-field">Сколько заданий<input id="amount" type="number" value="5" min="1" max="40" step="1" required></label>
@@ -52,7 +50,6 @@
   </form>
   <div class="toolbar">
     <strong id="count" aria-live="polite"></strong>
-    <label id="compact-choice" class="view-choice" hidden><input id="one" type="checkbox"> По одной задаче каждого типа</label>
     <div class="actions">
       <label class="view-choice"><input id="print-key" type="checkbox"> <span id="print-key-label">С ответами на отдельной странице</span></label>
       <button id="clear" type="button" disabled>Снять отметки</button>
