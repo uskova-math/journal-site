@@ -10,8 +10,27 @@
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/practice-stats.css">
 <style>
-/* Layout: шапка с именем и вкладками; на главной — домашка и долги, дальше уроки карточками */
-.wrap{max-width:820px;margin:0 auto;padding:20px 16px 64px;display:flex;flex-direction:column;gap:16px}
+:root{
+  color-scheme:light;
+  --paper:#f8f4fc; --surface:#fff; --text:#272039; --muted:#62566f; --line:#ded7ef;
+  --ink:#703b94; --ink-soft:#eee4fa; --on-ink:#fff;
+  --ok:#176b3f; --ok-soft:#dff3e7; --part:#805300; --part-soft:#fbefd6;
+  --miss:#a42e19; --miss-soft:#fbe4dd; --wait:#5e536e; --wait-soft:#f0eaf6;
+  --intro-start:#eee4fa; --intro-end:#fcfaff; --brand-accent:#983966;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    color-scheme:dark;
+    --paper:#17121f; --surface:#211a2c; --text:#f0eaf7; --muted:#c0b4cd; --line:#40354c;
+    --ink:#d8aff5; --ink-soft:#39284b; --on-ink:#21132e;
+    --ok:#73d5a0; --ok-soft:#1b352b; --part:#efc480; --part-soft:#3c2d1f;
+    --miss:#ffa590; --miss-soft:#432822; --wait:#c0b4cd; --wait-soft:#332941;
+    --intro-start:#352343; --intro-end:#241b2f; --brand-accent:#eca9ce;
+  }
+}
+body{background-image:none}
+.wrap{max-width:900px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:16px}
+.top{padding:22px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(112deg,var(--intro-start),var(--intro-end) 75%)}
 .top h1{font-size:22px;margin:0}
 .top .sub{margin:2px 0 0;color:var(--muted);font-size:14px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px}
@@ -22,10 +41,25 @@
 .cab-announcements a{color:#842536}
 .cab-announcements p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .cab-announcements p+p{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
-.tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;position:sticky;top:8px;z-index:3}
-.tabs a{flex:1;text-align:center;padding:8px 10px;border-radius:7px;color:var(--muted);text-decoration:none;font-weight:600}
-.tabs a[aria-current="page"]{background:var(--ink);color:var(--on-ink)}
-@media (max-width:600px){.tabs{gap:2px;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs a{flex:1 0 auto;padding:8px 9px;font-size:14px;white-space:nowrap}}
+.cab-bar{position:sticky;top:0;z-index:4;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 3px 14px #301a4c0a}
+.cab-bar-inner{width:min(1120px,100%);min-height:68px;margin:auto;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.cab-brand{font:700 29px/1 Georgia,serif;letter-spacing:-.04em;color:var(--text);text-decoration:none;white-space:nowrap}
+.cab-brand span{color:var(--brand-accent)}
+.tabs{display:flex;align-items:center;gap:4px}
+.tabs a{padding:10px 12px;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
+.tabs a:hover{background:var(--paper);color:var(--ink)}
+.tabs a[aria-current="page"]{background:var(--ink-soft);color:var(--ink)}
+.cab-toggle{display:none;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer}
+.cab-toggle svg{width:23px;height:23px}
+@media (max-width:860px){
+  .cab-bar-inner{min-height:62px;padding:8px 16px}
+  .cab-toggle{display:grid}
+  .tabs{display:none;position:absolute;inset:calc(100% + 6px) 12px auto;max-height:calc(100dvh - 76px);overflow:auto;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #301a4c22}
+  .cab-toggle[aria-expanded="true"] + .tabs{display:grid}
+  .tabs a{padding:12px 14px;white-space:normal}
+  .wrap{padding:16px 14px 48px}
+  .top{padding:16px}
+}
 h2{font-size:16px;margin:0 0 10px}
 .label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-bottom:4px}
 .empty{color:var(--muted)}
@@ -65,7 +99,7 @@ h2{font-size:16px;margin:0 0 10px}
 .mat-pos{min-width:5ch;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
 .file .ext{width:40px;height:40px;border-radius:5px;background:var(--ink-soft);color:var(--ink);display:grid;place-items:center;font-size:11px;font-weight:700;text-transform:uppercase;flex:none}
 .file .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
-.lesson{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ink);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;scroll-margin-top:70px;transition:box-shadow .3s}
+.lesson{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ink);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;scroll-margin-top:84px;transition:box-shadow .3s}
 .lesson.flash{box-shadow:0 0 0 3px var(--ink-soft)}
 .l-date{font-family:var(--font-display);font-weight:500;font-size:16px}
 .l-topic{font-weight:500;margin-top:2px}
@@ -231,6 +265,15 @@ h2{font-size:16px;margin:0 0 10px}
 </style>
 </head>
 <body>
+<header class="cab-bar" id="cab-bar" hidden>
+  <div class="cab-bar-inner">
+    <a class="cab-brand" href="#home" aria-label="HelenMath, главная кабинета">Helen<span>Math</span></a>
+    <button class="cab-toggle" type="button" aria-label="Меню кабинета" aria-expanded="false" aria-controls="cab-tabs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <nav class="tabs" id="cab-tabs" aria-label="Разделы кабинета"></nav>
+  </div>
+</header>
 <main class="wrap" id="app"><div class="panel empty">Загружаю кабинет…</div></main>
 <div id="viewer"></div>
 <div id="editor"></div>
@@ -414,13 +457,13 @@ function nextLessonAfter(l){
 }
 
 /* ---------- экраны ---------- */
-function renderHome(){
+function renderHomework(){
   // Домашка записана в то занятие, к которому её нужно сдать.
   var td=today(), withHw=D.lessons.filter(function(l){return !l.noHw;});
   var hasHw=function(l){return !!String(l.hw||"").trim()||!!(l.files&&l.files.length);};
   var items=withHw.filter(function(l){return l.date>=td&&hasHw(l);}).reverse(); // ближайший срок первым
   var tmr=addDaysS(td,1);
-  var h='<section class="panel home-hw"><h2>Домашка</h2>';
+  var h='<section class="panel home-hw"><h2>Домашние задания</h2>';
   h+=items.length?items.map(function(l,k){
       var st=hwState(l), when=l.date===td?" (сегодня)":l.date===tmr?" (завтра)":"";
       return '<div class="hw-item'+(k?' more':'')+'"><div class="due">Сдать к <b>'+esc(fmtLong(l.date))+'</b>'+when+'</div>'+
@@ -434,6 +477,10 @@ function renderHome(){
       return '<a class="chip '+(sent?"star":st)+'" href="#l-'+esc(l.id)+'">к '+fmtDay(l.date)+' · '+(sent?"отправлено, на проверке":st==="part"?"частично":st==="none"?"не сдано":"ждём")+(l.sub&&l.sub.fb?" · есть ответ":"")+'</a>';}).join("")+'</div>'+
       '<p class="hint" style="margin-top:8px">Нажмите на дату, чтобы открыть занятие и задание.</p>'
     :'<p class="empty" style="margin:0">Долгов нет. Так держать!</p>')+'</section>';
+  return h;
+}
+function renderHome(){
+  var td=today(), h=renderHomework();
   var last=D.lessons.filter(function(l){return l.date<=td;})[0];
   if(last){h+='<section><h2 style="margin:4px 0 10px">Последнее занятие</h2>'+lessonCard(last)+'</section>';}
   return h;
@@ -815,22 +862,55 @@ function cabinetAnnouncements(){
 function render(){
   if(!D)return;
   var groupNames=D.groups.map(function(g){return g.name;}).join(", ");
-  var tabs=[["home","Главная"],["lessons","Уроки"]].concat((D.variants||[]).length?[["variants","Варианты"]]:[]).concat([["tasks","Банк заданий"],["stats","Статистика"]]);
+  renderCabinetNav();
   var paid=D.student.paidUntil;
   var h=(VIEW==="home"?cabinetAnnouncements():"")+
     '<header class="top"><div class="top-intro"><h1>Привет, '+esc(D.student.name)+'!</h1><p class="sub">Личный кабинет · '+esc(groupNames)+'</p></div>'+
-    (paid?'<p class="paid-until">Оплачено до <time datetime="'+esc(paid)+'">'+esc(fmtDay(paid)+' '+paid.slice(0,4))+'</time></p>':'')+'</header>'+
-    '<nav class="tabs" aria-label="Разделы">'+tabs.map(function(t){return '<a href="#'+t[0]+'"'+(VIEW===t[0]||(VIEW==="variant"&&t[0]==="variants")?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav>';
-  h+=VIEW==="lessons"?renderLessons():VIEW==="stats"?renderStats():VIEW==="tasks"?renderTaskBank():VIEW==="variants"?renderVariants():VIEW==="variant"?renderVariant():renderHome();
+    (paid?'<p class="paid-until">Оплачено до <time datetime="'+esc(paid)+'">'+esc(fmtDay(paid)+' '+paid.slice(0,4))+'</time></p>':'')+'</header>';
+  h+=VIEW==="lessons"?renderLessons():VIEW==="homework"?renderHomework():VIEW==="stats"?renderStats():VIEW==="tasks"?renderTaskBank():VIEW==="variants"?renderVariants():VIEW==="variant"?renderVariant():renderHome();
   $("#app").innerHTML=h;
   if(VIEW==="tasks")syncTaskBank();
   if(window.feedbackMath)document.querySelectorAll(".fb-text").forEach(function(reply){
     window.feedbackMath.render(reply,reply.textContent,linkify);
   });
-  var curTab=document.querySelector('.tabs [aria-current="page"]'), nav=document.querySelector(".tabs");
-  if(curTab&&nav&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=curTab.offsetLeft-(nav.clientWidth-curTab.offsetWidth)/2;
 }
+var cabBar=$("#cab-bar"), cabToggle=$(".cab-toggle"), cabTabs=$("#cab-tabs");
+function renderCabinetNav(){
+  var tabs=[["home","Главная"],["lessons","Уроки"],["homework","Домашние задания"]]
+    .concat((D.variants||[]).length?[["variants","Варианты"]]:[])
+    .concat([["tasks","Банк заданий"],["stats","Статистика"]]);
+  var links=tabs.map(function(t){return '<a href="#'+t[0]+'">'+t[1]+'</a>';}).join("");
+  if(cabTabs.dataset.links!==links){
+    cabTabs.innerHTML=links;
+    cabTabs.dataset.links=links;
+  }
+  var active=VIEW==="variant"?"variants":VIEW;
+  cabTabs.querySelectorAll("a").forEach(function(link){
+    if(link.hash==="#"+active)link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  cabBar.hidden=false;
+}
+function closeCabinetMenu(returnFocus){
+  if(cabToggle.getAttribute("aria-expanded")!=="true")return;
+  cabToggle.setAttribute("aria-expanded","false");
+  if(returnFocus)cabToggle.focus();
+}
+cabToggle.addEventListener("click",function(){
+  cabToggle.setAttribute("aria-expanded",cabToggle.getAttribute("aria-expanded")==="false"?"true":"false");
+});
+cabBar.addEventListener("click",function(e){
+  if(e.target.closest("a"))closeCabinetMenu(cabTabs.contains(document.activeElement));
+});
+document.addEventListener("click",function(e){
+  if(!cabBar.contains(e.target))closeCabinetMenu(false);
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape")closeCabinetMenu(cabBar.contains(document.activeElement));
+});
+window.matchMedia("(max-width:860px)").addEventListener("change",function(){closeCabinetMenu(false);});
 function route(){
+  closeCabinetMenu(false);
   var hsh=location.hash.slice(1);
   if(/^l-/.test(hsh)){
     VIEW="lessons"; render();
@@ -848,7 +928,7 @@ function route(){
     else {VIEW="tasks";render();window.scrollTo(0,0);}
     return;
   }
-  VIEW=hsh==="lessons"||hsh==="stats"||hsh==="variants"?hsh:"home"; render(); window.scrollTo(0,0);
+  VIEW=["lessons","homework","stats","variants"].includes(hsh)?hsh:"home"; render(); window.scrollTo(0,0);
 }
 window.addEventListener("hashchange",route);
 
