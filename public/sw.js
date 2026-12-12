@@ -19,13 +19,15 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || '/t/', self.location.origin);
   if (url.origin !== self.location.origin) return;
+  const studentCabinet = url.pathname.startsWith('/s/');
+  if (studentCabinet) url.searchParams.set('notice', String(Date.now()));
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const c of list) {
       if (url.pathname === '/t/' && new URL(c.url).pathname === '/t/' && 'focus' in c) {
         c.postMessage({ type: 'refresh' });
         return c.focus();
       }
-      if (url.pathname.startsWith('/s/') && new URL(c.url).pathname.replace(/\/$/, '') === url.pathname.replace(/\/$/, '') && 'focus' in c) {
+      if (studentCabinet && new URL(c.url).pathname.replace(/\/$/, '') === url.pathname.replace(/\/$/, '') && 'focus' in c) {
         return c.navigate(url.href).then(() => c.focus()).catch(() => self.clients.openWindow(url.href));
       }
     }
