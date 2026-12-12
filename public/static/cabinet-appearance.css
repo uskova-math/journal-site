@@ -23,6 +23,40 @@
   --festive-edge: linear-gradient(90deg, #79af95 0 42%, #e0b56d 42% 58%, #c997e8 58%);
 }
 body { background-image: none; }
+@media screen {
+  :root[data-cabinet-season="new-year"] body {
+    --cabinet-winter-art: url("/static/cabinet-winter-desktop.webp");
+    isolation: isolate;
+    min-height: 100vh;
+    background-color: #121b2a;
+  }
+  :root[data-cabinet-season="new-year"] body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--cabinet-winter-art) center top / cover no-repeat;
+  }
+  :root[data-cabinet-season="new-year"] .wrap {
+    width: calc(100% - 24px);
+    margin: 14px auto 26px;
+    border-radius: 16px;
+    background: var(--paper);
+    background: color-mix(in srgb, var(--paper) 94%, transparent);
+  }
+  :root[data-cabinet-season="new-year"] .cabinet-season-banner {
+    margin-top: 114px;
+  }
+  :root[data-cabinet-season="new-year"] .cab-bar + .cabinet-season-banner {
+    margin-top: 55px;
+  }
+}
+@media screen and (max-width: 620px) {
+  :root[data-cabinet-season="new-year"] body {
+    --cabinet-winter-art: url("/static/cabinet-winter-mobile.webp");
+  }
+}
 .cabinet-season-banner {
   display: none;
   width: min(860px, calc(100% - 28px));
