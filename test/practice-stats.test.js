@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
-const {spawn} = require('node:child_process');
+const {spawn, spawnSync} = require('node:child_process');
 const {once} = require('node:events');
 const {DatabaseSync} = require('node:sqlite');
 const {score} = require('../public/static/variant-progress');
@@ -13,6 +13,10 @@ const {score} = require('../public/static/variant-progress');
 test('bank statistics count distinct tasks, keep solved results and separate students and sources', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-bank-stats-'));
   const root = path.join(__dirname, '..');
+  const password = randomUUID();
+  assert.equal(spawnSync(process.execPath, [path.join(root, 'server/server.js'),'set-password'], {
+    env:{...process.env, DATA_DIR:dir}, input:password,
+  }).status, 0);
   const proc = spawn(process.execPath, [path.join(root, 'server/server.js')], {
     env:{...process.env, HOST:'127.0.0.1', PORT:'0', DATA_DIR:dir}, stdio:['ignore','pipe','inherit'],
   });
@@ -40,7 +44,9 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
     docs.run('groups', 'example', JSON.stringify({students:pupils.slice(0,2).map(({id}) => ({id}))}), Date.now());
     const link = db.prepare('INSERT INTO student_links(student_id,token,created) VALUES(?,?,?)');
     for (const pupil of pupils) link.run(pupil.id, pupil.token, Date.now());
-    const source = fs.readFileSync(path.join(root,'public/static/ege-catalog/fipi-data.js'),'utf8');
+    const source = await (await fetch(base+'/static/ege-catalog/fipi-data.js')).text();
+    assert.ok(!source.includes('Значение производной по наклону касательной'));
+    assert.ok(source.includes('Тригонометрические уравнения'));
     const tasks = JSON.parse(source.slice(source.indexOf('{'),source.lastIndexOf('}')+1)).tasks;
     const [one,two] = tasks.filter(task => task.exam_number === 8 && task.answer_type === 'Краткий ответ');
     firstKey = 'fipi:'+one.guid;
@@ -64,9 +70,17 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
   assert.deepEqual(totals.find(r => r.source === 'oge'),{source:'oge',number:6,tried:1,solved:1,attempts:1});
   assert.equal(rows.find(r => r.source === 'oge').tasks[0].firstSolvedAttempt,1);
   assert.equal(rows.find(r => r.source === 'fipi').tasks.find(task => task.solved).firstSolvedAttempt,null);
+  assert.ok(rows.find(r => r.source === 'fipi').tasks.find(task => task.solved).description);
+  assert.ok(!Object.hasOwn(rows.find(r => r.source === 'fipi').tasks.find(task => !task.solved), 'description'));
   assert.deepEqual(await (await get(pupils[1])).json(),[]);
   assert.equal((await get(pupils[2])).status,404);
   assert.equal((await fetch(base+'/api/practice-bank/stats/first')).status,401);
+  const login = await fetch(base+'/login',{method:'POST',body:JSON.stringify({password})});
+  const teacher = await fetch(base+'/api/practice-bank/stats/first',{
+    headers:{Cookie:login.headers.get('set-cookie').split(';')[0]},
+  });
+  const teacherTasks = (await teacher.json()).find(r=>r.source==='fipi').tasks;
+  assert.ok(teacherTasks.find(task=>!task.solved).description);
   const post = (url,body) => fetch(base+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const reveal = (url,key) => post(url,{key,action:'reveal'});
   const bank = '/api/s/'+pupils[0].token+'/practice-progress';
@@ -85,6 +99,7 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
   assert.equal((await reveal(bank,secondKey)).status,403);
   assert.equal((await (await post(bank,{key:secondKey,answer:'4'})).json()).canReveal,true);
   assert.deepEqual((await (await fetch(base+bank)).json()).revealable,[secondKey]);
+  assert.ok(!(await (await get(pupils[0])).json()).find(r=>r.source==='fipi').tasks.find(task=>!task.solved).description);
   assert.equal((await reveal(otherBank,secondKey)).status,403);
   assert.deepEqual(await (await print(bank,[secondKey])).json(),{answers:{}});
   assert.equal((await reveal(bank,firstKey)).status,403);
@@ -95,6 +110,7 @@ test('bank statistics count distinct tasks, keep solved results and separate stu
   assert.equal(fipi.attempts,7);
   assert.equal(fipi.solved,1);
   assert.equal(fipi.tasks.find(task=>task.viewed).solved,false);
+  assert.ok(fipi.tasks.find(task=>task.viewed).description);
   assert.equal((await (await post(bank,{key:secondKey,answer:'-0,4'})).json()).viewed,true);
   fipi=(await (await get(pupils[0])).json()).find(r=>r.source==='fipi');
   assert.equal(fipi.tasks.find(task=>task.viewed).firstSolvedAttempt,4);

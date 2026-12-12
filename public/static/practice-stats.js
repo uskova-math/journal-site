@@ -8,9 +8,12 @@
     return node;
   }
   function firstTry(tasks) {
+    const solved = tasks.filter(task => task.solved);
+    if (!solved.length) return "—";
     const known = tasks.filter(task => task.firstSolvedAttempt === 1 && !task.viewed).length;
     const uncertain = tasks.some(task => task.solved && task.firstSolvedAttempt == null && !task.viewed);
-    return uncertain ? (known ? "Не меньше " + known : "Неизвестно") : String(known);
+    if (uncertain && !known) return "Неизвестно";
+    return (uncertain ? "Не меньше " : "") + known + " из " + solved.length;
   }
   function taskResult(task) {
     if (task.viewed) {
@@ -26,34 +29,51 @@
     const table = document.createElement("table");
     table.createCaption().textContent = title;
     const header = table.createTHead().insertRow();
-    for (const name of ["Номер", "Начато", "С первой попытки", "Решено"]) {
+    for (const name of ["Номер", "Решено из начатых", "С первой попытки из решённых"]) {
       const th = element("th", name);
       th.scope = "col";
       header.append(th);
     }
     const body = table.createTBody();
-    function addRow(row, name, tried, first, solved) {
-      const th = element("th", name);
+    function addRow(row, label, tried, solved, tasks) {
+      const th = document.createElement("th");
       th.scope = "row";
-      row.append(th, element("td", tried), element("td", first), element("td", solved));
+      th.append(label);
+      row.append(th, element("td", solved + " из " + tried), element("td", firstTry(tasks)));
     }
-    const breakdown = document.createElement("details");
-    breakdown.append(element("summary", "С какой попытки решена каждая задача"));
     for (const row of rows) {
       const position = row.number == null ? "Без номера" : "№ " + row.number;
-      addRow(body.insertRow(), position, row.tried, firstTry(row.tasks), row.solved);
-      breakdown.append(element("h4", position));
-      const list = document.createElement("ul");
-      for (const task of row.tasks) list.append(element("li", task.code + " — " + taskResult(task)));
-      breakdown.append(list);
+      const toggle = element("button", position);
+      toggle.type = "button";
+      toggle.setAttribute("aria-label", "Задачи " + position);
+      toggle.setAttribute("aria-expanded", "false");
+      addRow(body.insertRow(), toggle, row.tried, row.solved, row.tasks);
+      const details = body.insertRow();
+      details.hidden = true;
+      const cell = details.insertCell();
+      cell.colSpan = 3;
+      cell.className = "practice-task-list";
+      const priority = task => !task.solved ? 0 : task.viewed ? 1 : task.firstSolvedAttempt === 1 ? 3 : 2;
+      toggle.onclick = () => {
+        if (!cell.hasChildNodes()) {
+          const list = document.createElement("ul");
+          for (const task of [...row.tasks].sort((a,b) => priority(a) - priority(b))) {
+            const item = document.createElement("li");
+            item.append(element("strong", task.description || task.code), element("span", taskResult(task)));
+            if (task.description) item.append(element("small", task.code));
+            list.append(item);
+          }
+          cell.append(list);
+        }
+        details.hidden = !details.hidden;
+        toggle.setAttribute("aria-expanded", String(!details.hidden));
+      };
     }
     if (rows.length > 1) {
       const sum = key => rows.reduce((total,row) => total + row[key], 0);
-      addRow(table.createTFoot().insertRow(), "Итого", sum("tried"), firstTry(rows.flatMap(row => row.tasks)), sum("solved"));
+      addRow(table.createTFoot().insertRow(), "Итого", sum("tried"), sum("solved"), rows.flatMap(row => row.tasks));
     }
-    const section = document.createElement("div");
-    section.append(table, breakdown);
-    return section;
+    return table;
   }
 
   class PracticeStats extends HTMLElement {
@@ -84,7 +104,9 @@
         const tried = rows.reduce((total,row) => total + row.tried, 0);
         const solved = rows.reduce((total,row) => total + row.solved, 0);
         const summary = element("p", "За всё время начато — " + tried + ", решено — " + solved + ".");
-        const hint = element("p", "В «Решено» входят все задачи с верным ответом. В подробностях видно, был ли открыт ответ в кабинете. У части прежних решений попытка неизвестна.");
+        const unknown = rows.some(row => row.tasks.some(t => t.solved && t.firstSolvedAttempt == null && !t.viewed));
+        const hint = element("p", "Нажмите на номер, чтобы увидеть задачи и результаты." +
+          (unknown ? " Для части прежних решений номер попытки не сохранился." : ""));
         hint.className = "hint";
         this.replaceChildren(summary, ...tables, hint);
       } catch {

@@ -7,10 +7,10 @@
   <title>Профильная математика · Банк заданий HelenMath</title>
   <link rel="icon" type="image/png" href="/static/helenmath/HelenMath-icon.png">
   <link rel="stylesheet" href="catalog.css?v=20261210">
-  <script defer src="fipi-data.js"></script>
+  <script defer src="fipi-data.js?v=themes1"></script>
   <script defer src="/static/answer-field.js?v=3"></script>
   <script defer src="/static/practice-print.js?v=1"></script>
-  <script defer src="catalog.js?v=20261210"></script>
+  <script defer src="catalog.js?v=20261210b"></script>
   <script defer src="student-practice.js?v=20261210"></script>
 </head>
 <body>
@@ -31,14 +31,13 @@
   <div class="filters">
     <label id="source-field" hidden>Источник<select id="bank"><option value="all" disabled hidden>ФИПИ и продвинутые</option><option value="fipi" selected>Только ФИПИ</option><option value="advanced" disabled hidden>Только продвинутые</option></select></label>
     <label>Номер задания ЕГЭ<select id="exam"><option value="">Все номера</option></select></label>
-    <label class="wide">Тип задачи<select id="prototype"><option value="">Все типы</option></select></label>
+    <label class="wide">Тема<select id="theme"><option value="">Все темы</option></select></label>
     <label id="advanced-role-field" class="wide" hidden>Задачи из сборника<select id="advanced-role"><option value="">Основные и ДЗ</option><option value="main">Только основные</option><option value="homework">Только ДЗ</option></select></label>
     <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state"><option value="all">Показывать все</option><option value="unsolved">Только нерешённые</option><option value="solved">Только решённые</option></select></label>
     <details class="more"><summary>Поиск по коду и дополнительные фильтры</summary>
       <div class="extra-fields">
         <label>Код задания<input id="query" type="search" placeholder="Например, 40B442" autocomplete="off"></label>
         <label>Раздел КЭС<select id="section"><option value="">Все разделы</option></select></label>
-        <label>Тема КЭС<select id="topic"></select></label>
         <label>Тип ответа<select id="kind"><option value="">Любой тип ответа</option></select></label>
       </div>
     </details>
@@ -46,7 +45,6 @@
   <form id="setup" class="training" hidden>
     <label>Как собрать тренировку<select id="strategy">
       <option value="sample">Случайные задания</option>
-      <option value="prototype">По одному каждого типа</option>
       <option value="exam">По одному каждого номера ЕГЭ</option>
     </select></label>
     <label id="amountField">Сколько заданий<input id="amount" type="number" value="5" min="1" step="1" required></label>
@@ -56,7 +54,6 @@
   </form>
   <div class="toolbar">
     <strong id="count" aria-live="polite"></strong>
-    <label class="view-choice" id="compactChoice"><input id="one" type="checkbox"> <span id="compact-label">Свернуть похожие задачи</span></label>
     <div class="actions">
       <label class="view-choice"><input id="print-key" type="checkbox"> <span id="print-key-label">С ответами на отдельной странице</span></label>
       <button id="clear" type="button" disabled>Снять отметки</button>

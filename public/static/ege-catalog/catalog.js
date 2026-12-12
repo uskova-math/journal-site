@@ -2,13 +2,12 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const bank = window.HelenMathFipiData;
-  const fipi = bank.tasks.map(t => ({...t, key: "fipi:" + t.guid, source: "fipi"}));
+  const fipi = bank.tasks.map(t => ({...t, key:"fipi:" + t.guid, source:"fipi", theme:bank.prototypes[t.prototype_id]?.title || bank.exam_positions[t.exam_number]}));
   const selected = new Set();
   const pagers = [...document.querySelectorAll(".catalog-pages")];
   const embedded = window.parent !== window && new URLSearchParams(location.search).get("embedded") === "1";
   const plurals = new Intl.PluralRules("ru");
-  let types = new Map(Object.entries(bank.prototypes));
-  let ordered = fipi, pool = [], visible = [], pages = [], current = 0;
+  let ordered = fipi, pool = [], pages = [], current = 0;
   let isTraining = false, draw = null;
   let advancedCount = 0;
   let typesetText = null;
@@ -25,7 +24,6 @@
     return n.toLocaleString("ru-RU") + " " + (form === "one" ? one : form === "few" ? few : many);
   }
   const tasksLabel = n => quantity(n, "задание", "задания", "заданий");
-  const variants = n => quantity(n, "вариант", "варианта", "вариантов");
   const codeLabel = t => (t.source === "fipi" ? "Код ФИПИ " : "Продвинутое · ") + t.id;
   const examTitle = n => n ? "№ " + n + " · " + bank.exam_positions[n] : "Без номера ЕГЭ";
   const matchesExam = (t, value) => !value || String(t.exam_number ?? "unknown") === value;
@@ -48,26 +46,10 @@
     for (const [id, text] of pairs) select.add(new Option(text, id));
     if ([...select.options].some(o => o.value === previous)) select.value = previous;
   }
-  function refreshTypes() {
+  function refreshThemes() {
     const scope = ordered.filter(t => matchesSource(t) && matchesRole(t) && matchesExam(t, $("exam").value));
-    const previous = $("prototype").value;
-    const select = $("prototype");
-    select.replaceChildren(new Option("Все типы", ""));
-    let parent = select;
-    for (const [n, rows] of groupBy(scope, "exam_number")) {
-      if (!$("exam").value) {
-        parent = node("optgroup"); parent.label = examTitle(n); select.append(parent);
-      }
-      for (const [key, tasks] of groupBy(rows, "prototype_id")) {
-        parent.append(new Option(types.get(key).title + " (" + tasks.length + ")", key));
-      }
-    }
-    if ([...select.options].some(o => o.value === previous)) select.value = previous;
-  }
-  function refreshTopics() {
-    const section = $("section").value;
-    const topics = Object.entries(bank.topics).filter(([c]) => !section || sectionOf(c) === section);
-    replaceOptions($("topic"), "Все темы", topics.map(([c, label]) => [c, c + " · " + label]));
+    const themes = new Set(scope.map(t => t.theme).filter(Boolean));
+    replaceOptions($("theme"), "Все темы", [...themes].map(title => [title, title]));
   }
   function summary() {
     $("summary").textContent = "ЕГЭ-" + bank.exam_year + " · ФИПИ — " + tasksLabel(fipi.length) +
@@ -75,11 +57,11 @@
   }
   function refreshPool() {
     const query = $("query").value.trim().toUpperCase();
-    const exam = $("exam").value, proto = $("prototype").value;
-    const topic = $("topic").value, section = $("section").value, kind = $("kind").value;
+    const exam = $("exam").value, theme = $("theme").value;
+    const section = $("section").value, kind = $("kind").value;
     filtered = ordered.filter(t => matchesSource(t) && matchesRole(t) && matchesExam(t, exam) &&
-      (!proto || t.prototype_id === proto) && t.id.toUpperCase().includes(query) &&
-      (!topic || t.topic_codes.includes(topic)) && (!kind || t.answer_type === kind) &&
+      (!theme || t.theme === theme) && t.id.toUpperCase().includes(query) &&
+      (!kind || t.answer_type === kind) &&
       (!section || t.topic_codes.some(c => sectionOf(c) === section)));
     updatePracticePool();
     draw = null;
@@ -91,7 +73,7 @@
       return;
     }
     const checkable = filtered.filter(t => practice.keys.has(t.key));
-    const visible = isTraining ? checkable : filtered;
+    const visible = isTraining ? filtered.filter(t => practice.keys.has(t.key) || /разв[её]рнут/i.test(t.answer_type)) : filtered;
     if (!practice.savesProgress) {
       pool = visible;
       return;
@@ -105,16 +87,9 @@
     $("repeat-practice").textContent = pool.length ? "Добавить решённые" : "Повторить решённые";
   }
   function showRows() {
-    visible = isTraining ? (draw || []) : pool;
-    const compact = !isTraining && $("one").checked;
+    const visible = isTraining ? (draw || []) : pool;
     pages = []; current = 0;
-    let page = [], used = 0;
-    for (const group of groupBy(visible, "prototype_id").values()) {
-      const cost = compact ? 1 : group.length;
-      if (used && used + cost > 10) {pages.push(page); page = []; used = 0;}
-      page.push(group); used += cost;
-    }
-    if (page.length) pages.push(page);
+    for (let i = 0; i < visible.length; i += 10) pages.push(visible.slice(i, i + 10));
     render();
   }
   function statement(t) {
@@ -159,6 +134,7 @@
     choice.append(box, " В подборку"); meta.append(title, choice);
     article.append(meta, statement(t));
     if (practice && practice.keys.has(t.key)) article.append(answerForm(t));
+    else if (/разв[её]рнут/i.test(t.answer_type)) article.append(node("p", "Задание с развёрнутым ответом. Автопроверки нет.", "type"));
     if (t.source === "fipi") {
       const details = node("details", null, "topic-details"), origin = node("p");
       if (t.exam_number_sources.length) {
@@ -169,8 +145,8 @@
         origin.textContent = t.exam_number ? "Номер подобран по условию и модели ЕГЭ-" + bank.exam_year + "." : "Номер пока не определён.";
       }
       const tags = node("div", null, "tags");
-      for (const c of t.topic_codes) tags.append(node("span", c + " " + bank.topics[c]));
-      details.append(node("summary", "Источник номера и темы КЭС"), origin, tags);
+      for (const c of t.topic_codes) tags.append(node("span", "КЭС " + c));
+      details.append(node("summary", "Источник номера и коды КЭС"), origin, tags);
       article.append(details);
     }
     return article;
@@ -181,28 +157,13 @@
       $("draw").disabled = !pool.length;
     });
   }
-  function groupView(tasks) {
-    const group = node("section", null, "proto"), key = tasks[0].prototype_id;
-    group.dataset.prototype = key;
-    const heading = node("h2", types.get(key).title);
-    heading.append(node("small", variants(tasks.length)));
-    group.append(heading, card(tasks[0]));
-    let container = group;
-    if (!isTraining && $("one").checked && tasks.length > 1) {
-      container = node("details", null, "more-variants");
-      container.append(node("summary", "Ещё " + variants(tasks.length - 1)));
-      group.append(container);
-    }
-    for (const t of tasks.slice(1)) container.append(card(t));
-    return group;
-  }
   function syncActions() {
     $("clear").disabled = $("print").disabled = !selected.size;
     $("print").textContent = "Печать подборки (" + selected.size + ")";
     $("printDraw").hidden = !isTraining || !draw?.length;
   }
   function render() {
-    $("list").replaceChildren(...(pages[current] || []).map(groupView));
+    $("list").replaceChildren(...(pages[current] || []).map(card));
     let count = "Найдено заданий — " + pool.length.toLocaleString("ru-RU");
     if (isTraining && draw) {
       count = "В тренировке — " + tasksLabel(draw.length);
@@ -217,7 +178,7 @@
         isTraining && practice ? "В этой подборке пока нет заданий с автопроверкой." :
         $("bank").value === "advanced" && !advancedCount ?
         "В этом каталоге пока нет продвинутых заданий. Выберите ФИПИ, чтобы начать тренировку." :
-        "По этому запросу заданий нет. Измените номер, тип или фильтры.";
+        "По этому запросу заданий нет. Измените номер, тему или фильтры.";
       $("list").append(node("p", message));
     } else if (isTraining && !draw) {
       $("list").append(node("p", "Выберите параметры и нажмите «Собрать тренировку»."));
@@ -245,12 +206,11 @@
       picks = sample(newTasks, n);
       if (practice?.savesProgress && picks.length < n) picks.push(...sample(pool.filter(t => practice.solved.has(t.key)), n - picks.length));
     } else {
-      const groups = groupBy(pool, mode === "exam" ? "exam_number" : "prototype_id");
+      const groups = groupBy(pool, "exam_number");
       picks = [];
       for (const [key, tasks] of groups) {
         if (key != null) picks.push(tasks[Math.floor(Math.random() * tasks.length)]);
       }
-      if (mode === "prototype" && practice?.savesProgress === false) picks = sample(picks, $("amount").valueAsNumber);
     }
     const chosen = new Set(picks.map(t => t.key));
     draw = pool.filter(t => chosen.has(t.key));
@@ -269,7 +229,7 @@
     isTraining = training;
     $("train").setAttribute("aria-pressed", String(training));
     $("browse").setAttribute("aria-pressed", String(!training));
-    $("setup").hidden = !training; $("compactChoice").hidden = training;
+    $("setup").hidden = !training;
     if (practice) {
       $("practice-state").value = training && practice.savesProgress ? "unsolved" : "all";
       refreshPool();
@@ -293,13 +253,11 @@
     pager.querySelector("[data-prev]").onclick = () => turn(current - 1);
     pager.querySelector("[data-next]").onclick = () => turn(current + 1);
   }
-  $("one").onchange = showRows;
   $("browse").onclick = () => setMode(false);
   $("train").onclick = () => setMode(true);
   $("setup").onsubmit = event => {event.preventDefault(); if (pool.length) makeDraw();};
   function trainingUsesAmount() {
-    const mode = $("strategy").value;
-    return mode === "sample" || (mode === "prototype" && practice?.savesProgress === false);
+    return $("strategy").value === "sample";
   }
   function syncTrainingAmount() {
     $("amountField").hidden = $("amount").disabled = !trainingUsesAmount();
@@ -315,20 +273,19 @@
     refreshPool();
     makeDraw();
   };
-  $("section").onchange = () => {refreshTopics(); refreshPool();};
-  $("prototype").onchange = $("topic").onchange = $("kind").onchange = $("query").oninput = refreshPool;
-  $("advanced-role").onchange = () => {refreshTypes(); refreshPool();};
+  $("section").onchange = $("theme").onchange = $("kind").onchange = $("query").oninput = refreshPool;
+  $("advanced-role").onchange = () => {refreshThemes(); refreshPool();};
   $("bank").onchange = () => {
     const field = $("advanced-role-field");
     field.hidden = !advancedCount || $("bank").value === "fipi";
     if (field.hidden) $("advanced-role").value = "";
-    refreshTypes();
+    refreshThemes();
     refreshPool();
   };
   function readExamLink() {
     const match = /^#ege-(\d+|unknown)$/.exec(location.hash);
     $("exam").value = match ? match[1] : "";
-    refreshTypes(); refreshPool();
+    refreshThemes(); refreshPool();
   }
   function selectExam(value, replace = false) {
     const hash = value ? "#ege-" + value : "";
@@ -385,40 +342,31 @@
       if (!Array.isArray(codes) || !codes.every(c => Object.hasOwn(bank.topics, c))) {
         throw new TypeError(message + "Неизвестный код КЭС.");
       }
-      return {id, key:"advanced:" + id, source:"advanced", exam_number:n, prototype_id:key,
+      return {id, key:"advanced:" + id, source:"advanced", exam_number:n, prototype_id:key, theme:bank.exam_positions[n],
         statement:text, images, topic_codes:[...codes], answer_type:row.answer_type || "",
         role:row.role || "", role_title:row.role_title || ""};
     });
     const rank = new Map([...nextTypes.keys()].map((key,i) => [key,i]));
     const nextOrder = [...fipi, ...advanced].sort((a,b) =>
       (a.exam_number ?? 99) - (b.exam_number ?? 99) || rank.get(a.prototype_id) - rank.get(b.prototype_id));
-    types = nextTypes; ordered = nextOrder; advancedCount = advanced.length; typesetText = typeset;
+    ordered = nextOrder; advancedCount = advanced.length; typesetText = typeset;
     for (const id of selected) if (id.startsWith("advanced:")) selected.delete(id);
     const kinds = [...new Set(ordered.map(t => t.answer_type).filter(Boolean))];
     replaceOptions($("kind"), "Любой тип ответа", kinds.map(k => [k,k]));
-    refreshTypes(); summary(); refreshPool();
+    refreshThemes(); summary(); refreshPool();
   }
   for (const n of Object.keys(bank.exam_positions).map(Number)) $("exam").add(new Option(examTitle(n),n));
   if (fipi.some(t => !t.exam_number)) $("exam").add(new Option("Без номера ЕГЭ","unknown"));
   for (const [code,label] of Object.entries(bank.sections)) {
     if (Object.keys(bank.topics).some(c => sectionOf(c) === code)) $("section").add(new Option(code + ". " + label,code));
   }
-  refreshTopics(); setAdvancedTasks([]); readExamLink();
+  setAdvancedTasks([]); readExamLink();
   function setPracticeProgress({keys, solved, revealable}, check, savesProgress, reveal) {
     practice = {keys:new Set(keys), solved:new Set(savesProgress ? solved : []), revealable:new Set(revealable), check, savesProgress, reveal};
     $("practice-state-field").hidden = !savesProgress;
     $("practice-progress").hidden = !savesProgress;
     $("practice-preview-note").hidden = keys.length > 0;
     $("practice-state").value = isTraining && savesProgress ? "unsolved" : "all";
-    if (!savesProgress) {
-      const strategies = $("strategy").options;
-      for (const option of strategies) {
-        if (option.value === "sample") option.text = "Могут встречаться похожие";
-        if (option.value === "prototype") option.text = "Разные типы заданий";
-      }
-      $("compact-label").textContent = "По одной задаче каждого типа";
-      syncTrainingAmount();
-    }
     refreshPool();
     if (new URLSearchParams(location.search).get("mode") === "train") setMode(true);
   }
