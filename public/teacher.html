@@ -287,11 +287,22 @@ button.file{cursor:pointer;font:inherit;text-align:left}
 .v-page{max-width:100%;height:auto;box-shadow:0 1px 4px rgba(0,0,0,.2);background:#fff}
 .v-text{white-space:pre-wrap;width:100%;margin:0;font-size:14px}
 #v-err{padding:0 14px}
-.site-links{display:flex;gap:14px;font-size:13px;flex-basis:100%;justify-content:flex-end}
+.site-links{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;justify-content:flex-end}
 .site-links .link{color:var(--muted)}
 .top-btns{display:flex;gap:8px;flex-wrap:wrap}
-.site-links{display:flex;gap:14px;font-size:13px;flex-basis:100%;justify-content:flex-end}
-.site-links .link{color:var(--muted)}
+.teacher-menu{display:grid;gap:10px;flex-basis:100%;min-width:0}
+.teacher-menu-toggle{display:none}
+@media(max-width:680px){
+  .top{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;border-radius:10px}
+  .teacher-menu-toggle{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);cursor:pointer}
+  .teacher-menu-toggle svg{width:24px;height:24px}
+  .teacher-menu{display:none;grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;gap:6px}
+  .teacher-menu-toggle[aria-expanded="true"] + .teacher-menu{display:grid}
+  .teacher-menu :is(.top-btns,.site-links){display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+  .teacher-menu .top-btns + .site-links{border-top:1px solid var(--line);padding-top:6px}
+  .teacher-menu .site-links .link,.teacher-menu .btn{min-width:0;min-height:44px;padding:8px 10px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+  .teacher-menu .btn{border-color:transparent}
+}
 .lk-g{font-weight:600}
 .lk-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:6px 0;border-top:1px solid var(--line)}
 .lk-row:first-of-type{border-top:none}
@@ -561,11 +572,14 @@ function render(){
   var ae=document.activeElement;
   if(S.view==="plan"&&ae&&ae.tagName==="INPUT"&&ae.closest&&ae.closest("#plan"))return;
   if((S.mode==="catalog"||S.mode==="variants")&&ae&&ae.tagName==="INPUT"&&ae.type==="text"&&ae.closest&&ae.closest("#app"))return;
-  var h='<header class="top"><div><h1>Журнал групп</h1><p class="sub">Посещаемость и домашние задания</p></div>';
+  var h='<header class="top"><div><h1>Журнал групп</h1><p class="sub">Посещаемость и домашние задания</p></div>'+
+    '<button class="teacher-menu-toggle" type="button" aria-label="Меню учителя" aria-expanded="false" aria-controls="teacher-menu">'+
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>'+
+    '<nav class="teacher-menu" id="teacher-menu" aria-label="Разделы и настройки учителя">';
   if(S.db&&S.canWrite&&S.loaded.g)h+='<div class="top-btns">'+(window.SITE?'<button class="btn ghost" data-action="hw-open">Проверка домашек'+hwBadge()+'</button><button class="btn ghost" data-action="vt-open">Варианты</button><button class="btn ghost" data-action="cat-open">Банк заданий</button><button class="btn ghost" data-action="cabinet-open">Объявления и оплата</button>':'')+(S.groups.length?'<button class="btn ghost" data-action="links">Ссылки учеников</button>':'')+'<button class="btn ghost" data-action="groups">Группы и ученики</button></div>';
   h+='<div class="site-links"><button type="button" class="link appearance-open" aria-haspopup="dialog">Оформление</button><button class="link" data-action="push-open">Уведомления</button><button class="link" data-action="import">Перенос данных</button><button class="link" data-action="logout">Выйти</button><button class="link" data-action="logout-all">Выйти на всех устройствах</button></div>';
   if(!window.SITE&&S.db&&S.loaded.l&&dl)h+='<div class="site-links"><button class="link" data-action="export">Экспорт для переезда</button></div>';
-  h+='</header>';
+  h+='</nav></header>';
   if(S.backupWarning)h+='<div class="notice" role="status">'+esc(S.backupWarning)+'</div>';
   if(S.notice)h+='<div class="notice" role="status"><span>'+esc(S.notice)+'</span><button type="button" class="close-x" data-action="dismiss" aria-label="Закрыть уведомление" title="Закрыть уведомление">×</button></div>';
   if(S.fatal){$("#app").innerHTML=h+'<div class="panel empty">'+esc(S.fatal)+'</div>';return;}
@@ -1849,9 +1863,23 @@ function saveCabinet(){
 }
 
 /* ---------- события ---------- */
+function closeTeacherMenu(returnFocus){
+  var toggle=$(".teacher-menu-toggle[aria-expanded=true]");
+  if(!toggle)return;
+  toggle.setAttribute("aria-expanded","false");
+  if(returnFocus)toggle.focus();
+}
+matchMedia("(max-width:680px)").addEventListener("change",function(){closeTeacherMenu(false);});
 var downTarget=null;
 document.addEventListener("mousedown",function(e){downTarget=e.target;});
 document.addEventListener("click",function(e){
+  var menuToggle=e.target.closest(".teacher-menu-toggle");
+  if(menuToggle){
+    menuToggle.setAttribute("aria-expanded",menuToggle.getAttribute("aria-expanded")==="false"?"true":"false");
+    return;
+  }
+  var teacherMenu=e.target.closest(".teacher-menu");
+  if(!teacherMenu||e.target.closest("button"))closeTeacherMenu(Boolean(teacherMenu));
   var ov=(e.target.classList&&e.target.classList.contains("overlay"))?e.target:null;
   if(ov&&(downTarget===ov||downTarget===null)){
     if(ov.classList.contains("viewer")){closeViewer();} else tryClose();
@@ -2108,6 +2136,7 @@ document.addEventListener("keydown",function(e){
   if(e.key==="Escape"){
     if(V){closeViewer();return;}
     if(M){tryClose();return;}
+    closeTeacherMenu(true);
   }
   if(e.key==="Enter"&&M&&M.kind==="groups"&&e.target.dataset&&e.target.dataset.sname){
     e.preventDefault(); var ns={id:"s"+rid(),name:""}; gFind(e.target.dataset.g).students.push(ns); renderGroups("#sn-"+ns.id);
