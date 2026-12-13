@@ -486,6 +486,7 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .v-pdf-native{width:100%;height:min(72vh,850px);border:1px solid var(--line);display:block;margin-top:10px}
 .v-pdf-tools{margin:8px 14px 0;font-size:14px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;scroll-behavior:auto!important}}
+a.btn{text-decoration:none}
 </style>
 <link rel="stylesheet" href="/static/cabinet-appearance.css?v=winter2">
 <script src="/static/cabinet-appearance.js" data-storage="helenmath.teacher.appearance"></script>
@@ -576,7 +577,7 @@ function render(){
     '<button class="teacher-menu-toggle" type="button" aria-label="Меню учителя" aria-expanded="false" aria-controls="teacher-menu">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>'+
     '<nav class="teacher-menu" id="teacher-menu" aria-label="Разделы и настройки учителя">';
-  if(S.db&&S.canWrite&&S.loaded.g)h+='<div class="top-btns">'+(window.SITE?'<button class="btn ghost" data-action="hw-open">Проверка домашек'+hwBadge()+'</button><button class="btn ghost" data-action="vt-open">Варианты</button><button class="btn ghost" data-action="cat-open">Банк заданий</button><button class="btn ghost" data-action="cabinet-open">Объявления и оплата</button>':'')+(S.groups.length?'<button class="btn ghost" data-action="links">Ссылки учеников</button>':'')+'<button class="btn ghost" data-action="groups">Группы и ученики</button></div>';
+  if(S.db&&S.canWrite&&S.loaded.g)h+='<div class="top-btns">'+(window.SITE?'<button class="btn ghost" data-action="hw-open">Проверка домашек'+hwBadge()+'</button><button class="btn ghost" data-action="vt-open">Варианты</button><a class="btn ghost" href="/t/interactives">Интерактивы</a><button class="btn ghost" data-action="cat-open">Банк заданий</button><button class="btn ghost" data-action="cabinet-open">Объявления и оплата</button>':'')+(S.groups.length?'<button class="btn ghost" data-action="links">Ссылки учеников</button>':'')+'<button class="btn ghost" data-action="groups">Группы и ученики</button></div>';
   h+='<div class="site-links"><button type="button" class="link appearance-open" aria-haspopup="dialog">Оформление</button><button class="link" data-action="push-open">Уведомления</button><button class="link" data-action="import">Перенос данных</button><button class="link" data-action="logout">Выйти</button><button class="link" data-action="logout-all">Выйти на всех устройствах</button></div>';
   if(!window.SITE&&S.db&&S.loaded.l&&dl)h+='<div class="site-links"><button class="link" data-action="export">Экспорт для переезда</button></div>';
   h+='</nav></header>';

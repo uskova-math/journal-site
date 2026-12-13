@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Интерактивы · HelenMath</title>
+  <link rel="stylesheet" href="/static/cabinet-appearance.css">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:var(--paper,#f8f4fc);color:var(--text,#21182e)}
+    main{max-width:62rem;margin:auto;padding:1rem}
+    h1,h2,h3,p{margin:0} header,.actions{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+    section,article{background:var(--surface,#fff);border:1px solid var(--line,#ded2e9);border-radius:1rem;padding:1rem;margin:1rem 0}
+    label{display:grid;gap:.25rem;flex:1;min-width:0} ul{margin:.5rem 0;padding-inline-start:1.5rem}
+    button,select,input{font:inherit;max-width:100%} button,select{padding:.45rem .7rem;border-radius:.5rem;border:1px solid var(--line,#ded2e9)}
+    select{background:var(--surface,#fff);color:inherit} button{cursor:pointer;background:#713d91;color:white} button:disabled{opacity:.55}
+    a{color:inherit} table{width:100%;border-collapse:collapse;text-align:left} td,th{padding:.5rem;border-bottom:1px solid var(--line,#ded2e9)}
+    .table{overflow-x:auto} #notice{min-height:1.5em;margin-top:.5rem} form{margin-top:.75rem}
+  </style>
+  <script>try { const settings=JSON.parse(localStorage.getItem('helenmath.teacher.appearance')) || {}; document.documentElement.dataset.cabinetColor=['light','dark'].includes(settings.color)?settings.color:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'; } catch {}</script>
+  <script src="/static/interactives.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1>Интерактивы</h1><a href="/t/">← К журналу</a></header>
+  <p id="notice" role="status"></p>
+  <section>
+    <div class="actions"><h2>🎄 Наряжаем ёлку · профиль ЕГЭ</h2><button id="add" type="button" aria-expanded="false" aria-controls="import" disabled>Добавить интерактив</button></div>
+    <form id="import" hidden>
+      <label>Файл версии<input name="pack" type="file" accept=".json,application/json" required></label>
+      <button type="submit">Добавить версию</button>
+    </form>
+    <div id="versions"></div>
+  </section>
+  <section>
+    <h2 tabindex="-1" id="results-title">Результаты</h2>
+    <form id="results" class="actions">
+      <label>Версия<select name="version" required></select></label>
+      <label>Группа<select name="group" required></select></label>
+      <button type="submit" disabled>Показать результаты</button>
+    </form>
+    <div class="table" id="report" aria-live="polite"></div>
+  </section>
+</main>
+</body>
+</html>
