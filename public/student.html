@@ -261,6 +261,9 @@ h2{font-size:16px;margin:0 0 10px}
   .tiles{gap:6px} .tile{padding:8px} .t-val{font-size:20px}
   .s-row{grid-template-columns:1fr 46px auto;gap:6px 10px} .s-label{grid-column:1/-1}
 }
+.tree-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tree-entry h2,.tree-entry p{margin:0}
+.tree-entry a{text-decoration:none;text-align:center;max-width:100%}
 </style>
 </head>
 <body>
@@ -517,7 +520,12 @@ function renderHomework(){
   return h;
 }
 function renderHome(){
-  var td=today(), h=renderHomework();
+  var td=today(), h=(D.interactives||[]).map(function(v){
+    var label=v.finished?'Посмотреть результат':v.started?'Продолжить наряжать ёлку':'Нарядить ёлку';
+    return '<section class="panel tree-entry"><div><h2>🎄 Наряжаем ёлку</h2>'+
+      ((D.interactives||[]).length>1?'<p>'+esc(v.title)+'</p>':'')+'</div><a class="btn" href="/s/'+
+      encodeURIComponent(TOKEN)+'/tree/'+encodeURIComponent(v.id)+'">'+label+'</a></section>';
+  }).join('')+renderHomework();
   var last=D.lessons.filter(function(l){return l.date<=td;})[0];
   if(last){h+='<section><h2 style="margin:4px 0 10px">Последнее занятие</h2>'+lessonCard(last)+'</section>';}
   return h;

@@ -116,6 +116,8 @@ const Q = {
   linkAll: db.prepare('SELECT student_id, token FROM student_links'),
   linkPut: db.prepare('INSERT INTO student_links (student_id, token, created) VALUES (?, ?, ?) ON CONFLICT(student_id) DO UPDATE SET token = excluded.token, created = excluded.created'),
 };
+const { createInteractives, maxPack } = require('./interactives');
+const interactives = createInteractives({ allDocs, getDoc, putDoc });
 const COLLS = new Set(['groups', 'lessons', 'submissions', 'catalogs', 'variants', 'attempts', 'settings', 'vscores']);
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CABINET_SETTINGS = 'student-cabinet';
@@ -916,6 +918,7 @@ function studentPayload(tok) {
     announcements,
     groups: groups.map(g => ({ id: g.id, name: g.data.name })),
     practicePrograms: practicePrograms(groups, catalogs),
+    interactives: interactives.student({ sid, gids }),
     variants: allDocs('variants')
       .filter(v => (v.data.groups || []).some(id => gids.has(id)))
       .map(v => publicVariant(v.id, v.data, sid, gids))
@@ -1143,6 +1146,7 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if ((p === '/t' || p === '/t/') && m === 'GET') return isTeacher(req) ? page(res, 'teacher.html') : redirect(res, '/login');
+  if (p === '/t/interactives' && m === 'GET') return isTeacher(req) ? page(res, 'interactives.html') : redirect(res, '/login');
   if (p === '/t/practice' && m === 'GET') return isTeacher(req) ?
     practicePage(res, url.searchParams.get('exam') === 'oge' ? 'oge' : 'ege') : redirect(res, '/login');
   if ((mm = /^\/t\/practice-media\/(\d{2}-\d{3}-(?:a|dz)\.webp)$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
@@ -1151,6 +1155,16 @@ async function handle(req, res) {
     return send(res, 200, image, {'Content-Type':'image/webp', 'Cache-Control':'private, no-store'});
   }
 
+  if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})\/tree\/([\w-]{1,64})$/.exec(p)) && m === 'GET') {
+    const ctx = studentCtx(mm[1]);
+    return ctx && interactives.student(ctx).some(version => version.id === mm[2]) ? page(res, 'tree.html') : page(res, 'notfound.html');
+  }
+  if ((mm = /^\/api\/s\/([A-Za-z0-9_-]{10,64})\/tree\/([\w-]{1,64})$/.exec(p)) && m === 'POST') {
+    if (!String(req.headers['x-journal'] || '')) return json(res, 403, {error:'Запрос отклонён.'});
+    const body = await readJson(req, 32768);
+    const game = interactives.game(studentCtx(mm[1]), mm[2], body);
+    return game ? json(res, 200, game) : json(res, 404, {error:'Этот интерактив сейчас недоступен.'});
+  }
   if ((mm = /^\/s\/([A-Za-z0-9_-]{10,64})\/(sw\.js|manifest\.webmanifest)$/.exec(p)) && m === 'GET') {
     if (!studentCtx(mm[1])) return send(res, 404, '', { 'Cache-Control': 'no-store' });
     if (mm[2] === 'sw.js') return sendStatic(res, path.join(PUBLIC, 'sw.js'), { 'Cache-Control': 'no-cache' });
@@ -1227,6 +1241,15 @@ async function handle(req, res) {
   if (p.startsWith('/api/')) {
     if (!isTeacher(req)) return json(res, 401, { error: 'Нужно войти.' });
     if (m !== 'GET' && !String(req.headers['x-journal'] || '')) return json(res, 403, { error: 'Запрос отклонён.' });
+    if (p === '/api/interactives' && m === 'GET') return json(res, 200, interactives.teacher());
+    if (p === '/api/interactives' && m === 'POST') return json(res, 201, {id:interactives.install(await readJson(req, maxPack))});
+    if (p === '/api/interactives/assign' && m === 'POST') {
+      const { group, version, expected } = await readJson(req, 4096) || {};
+      interactives.assign(group, version, expected);
+      return json(res, 200, {ok:true});
+    }
+    if (p === '/api/interactives/results' && m === 'GET') return json(res, 200, {students:interactives.results(
+      url.searchParams.get('version'), url.searchParams.get('group'))});
     if (p === '/api/practice-bank' && m === 'GET') return json(res, 200, practiceBankSummary());
     if ((mm = /^\/api\/practice-bank\/stats\/([A-Za-z0-9_-]{1,64})$/.exec(p)) && m === 'GET') {
       return json(res, 200, practiceStats(mm[1], true));

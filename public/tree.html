@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru" data-background="winter">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Нарядить ёлку · HelenMath</title>
+<style>
+:root{color-scheme:dark;--bg:#0e2923;--deep:#081d19;--mist:#164236;--line:#ffffff26;--quiet:#c1d9cb;--gold:#ffda8f;--white:#f8f2e7}
+:root[data-background="winter"]{--bg:#172c33;--deep:#100f23;--mist:#314653;--quiet:#c9d2e3;--gold:#e5ccff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% 18%,var(--mist),transparent 65%),linear-gradient(155deg,var(--bg),var(--deep) 72%);color:var(--white);font:16px/1.5 system-ui,sans-serif}
+button,select,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #c69ffa;outline-offset:3px}
+.background{width:100%;height:100vh;height:100lvh;position:fixed;top:0;left:0;pointer-events:none;transform:translateZ(0)}
+.page{position:relative;max-width:1280px;margin:auto;padding:20px clamp(16px,4vw,48px) 40px}
+.top{min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font:bold 33px/1 Georgia,serif;color:#fff4de;letter-spacing:-.05em}.brand span{color:#d8b8ec}
+.secondary{padding:9px 13px;border:1px solid transparent;border-radius:8px;color:var(--white);background:transparent}
+.secondary:hover{background:#ffffff1a;border-color:#ffffff30}
+.secondary{border-color:var(--line)}
+.layout{display:grid;grid-template-columns:minmax(0, .91fr) minmax(0, 1.09fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:32px}
+.scene{text-align:center;min-width:0}
+.scene h1{font:600 clamp(32px,4.6vw,63px)/1.01 Georgia,serif;margin:0 0 7px;letter-spacing:-.045em}
+.scene p{margin:6px 0;color:var(--quiet)}
+.tree{display:block;width:min(100%,440px);height:clamp(300px,calc(100svh - 230px),860px);object-fit:contain;object-position:center bottom;margin:0 auto}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0;padding:0;list-style:none;gap:5px}
+.steps li{display:grid;grid-template-rows:auto 16px;justify-items:center;align-content:center;gap:3px;min-height:48px;border:1px solid var(--line);border-radius:9px;padding:6px 2px;color:var(--quiet);font-size:12px;line-height:1.2;white-space:nowrap}
+.step-check{line-height:16px;font-weight:700}
+.steps li.done{background:#b4edc628;color:#f5fff3}
+.steps li[aria-current=step]{border-color:var(--gold);color:var(--gold)}
+.card{color:#242032;background:#fcf8f0;border:1px solid #e8dfd3;border-radius:20px;padding:clamp(18px,3vw,34px);box-shadow:0 15px 50px #06101155;min-width:0}
+.card h2{font:650 clamp(25px,3.8vw,37px)/1.12 Georgia,serif;color:#302342;letter-spacing:-.025em;margin:8px 0 13px}
+.card p{margin:9px 0}
+.math-lines,.equation{font-family:Cambria,"Times New Roman",serif}
+.equation-prompt p{margin:3px 0}
+.equation-prompt .equation{white-space:nowrap;overflow-x:auto;font-size:clamp(15px,4.2vw,20px)}
+.interval{white-space:nowrap}
+.credit-prompt ul{padding-left:22px}
+.credit-prompt li{margin:5px 0}
+.table-scroll{overflow-x:auto;margin:12px 0}
+.table-scroll table{border-collapse:collapse;font-size:14px;white-space:nowrap}
+.table-scroll :is(th,td){border:1px solid #d5c9d8;padding:5px 8px;text-align:center}
+.card-meta{display:flex;gap:8px 16px;flex-wrap:wrap;justify-content:space-between;align-items:baseline;color:#53465e;font-size:14px}
+.score{font-weight:700;color:#633987}
+.intro{padding-block:26px}
+.intro p{max-width:45ch}
+.task-image{display:block;width:min(100%,390px);max-height:300px;object-fit:contain;object-position:center;background:white;border:1px solid #e8dfd3;border-radius:8px;margin:12px 0}
+details .task-image{width:min(100%,560px);max-height:none}
+details{margin:12px 0;color:#563379}
+summary{cursor:pointer;font-weight:650}
+.fields{display:grid;gap:9px;margin:14px 0}
+.fields label{display:grid;gap:5px;font-weight:600;min-width:0}
+.fields .pair{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;gap:9px}
+.fields input,.fields select{width:100%;min-height:44px;background:white;color:#21182c;border:1px solid #a798b4;border-radius:8px;padding:8px}
+.fields input{max-width:195px}
+.variable{font-weight:650}
+.equation-choices{display:grid;min-width:0;gap:8px;margin:0;padding:0;border:0}
+.equation-choices legend{margin-bottom:8px;font-weight:650}
+.equation-choices label{display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 10px;border:1px solid #d5c9d8;border-radius:8px;background:#fff;cursor:pointer}
+.equation-choices label:has(:checked){border-color:#653784;background:#f3eaf9}
+.equation-choices input[type=radio]{flex:none;width:17px;height:17px;min-height:0;margin:0;accent-color:#653784}
+.equation-choices span,.feedback-equation{font:500 clamp(14px,3.8vw,19px)/1.35 Cambria,"Times New Roman",serif;min-width:0;white-space:nowrap;overflow-x:auto}
+.feedback .feedback-equation{margin:2px 0 8px;padding:3px 0}
+.stage-finished{margin:12px 0;color:#284f44;background:#e3f0e9;border:1px solid #bbd4c7;border-radius:10px;padding:10px 12px}
+.primary{border:0;border-radius:9px;background:#653784;color:white;padding:11px 17px;font-weight:700;min-height:44px}
+.primary:hover{background:#502a6c}
+.feedback{margin:12px 0 16px;border:1px solid #ded0e6;border-radius:11px;padding:12px;background:#f3eaf9}
+.feedback p{margin:4px 0}
+.feedback strong{color:#402656}
+.advance{margin-top:5px}
+.footer-actions{margin-top:16px;display:flex;justify-content:flex-end}
+@media(min-width:721px){.scene{position:sticky;top:8px}}
+@media(max-width:720px){
+  .layout{grid-template-columns:minmax(0,1fr);margin-top:30px;gap:18px}
+  .tree{width:min(63vw,270px);height:min(45svh,380px);margin-top:0}
+  .scene h1{font-size:32px}
+  .steps li{font-size:11px}
+  .page{padding-top:12px}
+}
+@media(max-width:375px){.fields .pair{grid-template-columns:1fr}}
+#back{text-decoration:none;display:inline-block} .game-error{color:#8f2525}
+</style>
+</head>
+<body>
+<canvas class="background" id="background" aria-hidden="true"></canvas>
+<main class="page">
+  <header class="top">
+    <div class="brand">Helen<span>Math</span></div><a id="back" class="secondary" href="./">К кабинету</a>
+  </header>
+  <div class="layout">
+    <section class="scene" aria-labelledby="tree-title">
+      <h1 id="tree-title">Наряжаем ёлку</h1>
+      <p id="tree-status" role="status">Расправляем ветки</p>
+      <img class="tree" id="tree" width="400" height="768" alt="Ёлка связана верёвками">
+      <ol class="steps" id="steps"></ol>
+    </section>
+    <section class="card" id="activity" aria-label="Задания ёлки" aria-live="polite">Загружаем задания…</section>
+  </div>
+</main>
+<script src="/static/tree-game.js" defer></script>
+</body>
+</html>
