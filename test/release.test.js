@@ -87,6 +87,16 @@ test('public landing, catalog and protected journal are reachable', async t => {
   const landing = await app.request('/');
   assert.equal(landing.status, 200);
   const html = await landing.text();
+  for (const path of ['/', '/math']) {
+    const body = await (await app.request(path)).text();
+    assert.ok(body.includes('property="og:url" content="https://helenmath.ru'+path+'"'));
+    assert.ok(body.includes('property="og:image" content="https://helenmath.ru/static/helenmath/share.jpg"'));
+    assert.equal(Number((await app.request(path,{method:'HEAD'})).headers.get('content-length')), Buffer.byteLength(body));
+  }
+  assert.match((await app.request('/robots.txt')).headers.get('content-type'), /^text\/plain/);
+  const cover = await app.request('/static/helenmath/share.jpg',{method:'HEAD'});
+  assert.equal(cover.headers.get('content-type'),'image/jpeg');
+  assert.ok(Number(cover.headers.get('content-length')) > 0);
   assert.match(html, /href="\/login">Вход для преподавателя/u);
   assert.match(html, /href="\/static\/ege-catalog\/index\.html">ЕГЭ профиль/u);
   assert.match(html, /href="\/static\/oge-catalog\/index\.html">ОГЭ/u);
