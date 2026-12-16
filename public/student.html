@@ -989,19 +989,11 @@ function route(){
 window.addEventListener("hashchange",route);
 
 /* ---------- фото HEIC (с iPhone): переводим в JPEG перед отправкой ---------- */
-var heicP=null;
 function isHeic(f){return /^image\/hei[cf]$/i.test(f.type||"")||/\.hei[cf]$/i.test(f.name||"");}
-function heicLib(){
-  if(!heicP)heicP=new Promise(function(res,rej){
-    var s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js";
-    s.onload=function(){res(window.heic2any);}; s.onerror=function(){heicP=null;rej(new Error("lib"));};
-    document.head.appendChild(s);
-  });
-  return heicP;
-}
 function heicToJpeg(file){
-  return heicLib().then(function(h){return h({blob:file,toType:"image/jpeg",quality:0.85});}).then(function(o){
-    var b=Array.isArray(o)?o[0]:o;
+  return import("/static/vendor/heic-to-1.6.7/heic-to.js").then(function(h){
+    return h.heicTo({blob:file,type:"image/jpeg",quality:0.9});
+  }).then(function(b){
     return new File([b],(file.name||"фото").replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
   });
 }
@@ -1019,7 +1011,14 @@ function openEditor(lid,list){
   var arr=Array.prototype.slice.call(list,0,20);
   if(!arr.some(isHeic)){openEditorFiles(lid,arr);return;}
   UP[lid]="Подготавливаю фото…"; keepScroll(render);
-  Promise.all(arr.map(function(f){return isHeic(f)?heicToJpeg(f).catch(function(){return f;}):f;})).then(function(fs){
+  // Обрабатываем по одному, чтобы не держать несколько полноразмерных снимков в памяти.
+  (async function(){
+    for(var i=0;i<arr.length;i++){
+      if(!isHeic(arr[i]))continue;
+      try{arr[i]=await heicToJpeg(arr[i]);}catch(e){/* Сохраняем оригинал для просмотра в кабинете. */}
+    }
+    return arr;
+  })().then(function(fs){
     delete UP[lid]; keepScroll(render); openEditorFiles(lid,fs);
   });
 }
