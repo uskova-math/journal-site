@@ -82,6 +82,14 @@ summary{cursor:pointer;font-weight:650}
 }
 @media(max-width:375px){.fields .pair{grid-template-columns:1fr}}
 #back{text-decoration:none;display:inline-block} .game-error{color:#8f2525}
+.coords,.step-row{display:flex;align-items:center;gap:8px;margin:12px 0}
+.coords{justify-content:center;font:26px Georgia}
+.coords input{width:32%;max-width:90px;min-height:44px;background:white;color:#21182c;text-align:center;border:1px solid #aa91c1;border-radius:9px;font:20px system-ui}
+.step-row{padding:10px;border:1px solid #d5c9d8;background:white;border-radius:10px;cursor:pointer;font:17px/1.45 Georgia}
+.step-row input{width:20px;height:20px;flex-shrink:0;accent-color:#713d91}
+.step-row:has(:checked){background:#f3e7ff;border-color:#713d91}
+.fields .pair:has(select){grid-template-columns:1fr}
+.fields select{min-width:0;font-size:16px;white-space:normal;height:auto}
 </style>
 </head>
 <body>
@@ -100,6 +108,6 @@ summary{cursor:pointer;font-weight:650}
     <section class="card" id="activity" aria-label="Задания ёлки" aria-live="polite">Загружаем задания…</section>
   </div>
 </main>
-<script src="/static/tree-game.js" defer></script>
+<script src="/static/tree-game.js?v=beta1" defer></script>
 </body>
 </html>
