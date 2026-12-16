@@ -51,6 +51,20 @@ test('student push routes each event only to devices opted into it', async t => 
   t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
   const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
   const headers = {'X-Journal':'1', Cookie:login.headers.get('set-cookie').split(';')[0]};
+  assert.equal((await app.request('/api/link-previews')).status,401);
+  for (const ua of ['TelegramBot (like TwitterBot)','facebookexternalhit/1.1','vkShare']) {
+    const options = {headers:{'User-Agent':ua}};
+    const preview = await (await app.request('/math',options)).text();
+    assert.ok(Buffer.byteLength(preview)<3000);
+    assert.match(preview, /og:image" content="https:\/\/helenmath.ru\/static\/helenmath\/card.jpg"/);
+    assert.match(preview, /<\/head>.*<\/html>/);
+    assert.equal((await app.request('/static/helenmath/card.jpg',options)).status,200);
+  }
+  const checks = await (await app.request('/api/link-previews',{headers})).json();
+  for (const service of ['Telegram','Meta','VK']) {
+    assert.equal(checks[service]['/math'].status,200);
+    assert.equal(checks[service].image.status,200);
+  }
   async function send(url, method, data, headers) {
     const res = await app.request(url, {method, headers, body:JSON.stringify(data)});
     assert.equal(res.status, 200);
@@ -90,11 +104,11 @@ test('public landing, catalog and protected journal are reachable', async t => {
   for (const path of ['/', '/math']) {
     const body = await (await app.request(path)).text();
     assert.ok(body.includes('property="og:url" content="https://helenmath.ru'+path+'"'));
-    assert.ok(body.includes('property="og:image" content="https://helenmath.ru/static/helenmath/share.jpg"'));
+    assert.ok(body.includes('property="og:image" content="https://helenmath.ru/static/helenmath/card.jpg"'));
     assert.equal(Number((await app.request(path,{method:'HEAD'})).headers.get('content-length')), Buffer.byteLength(body));
   }
   assert.match((await app.request('/robots.txt')).headers.get('content-type'), /^text\/plain/);
-  const cover = await app.request('/static/helenmath/share.jpg',{method:'HEAD'});
+  const cover = await app.request('/static/helenmath/card.jpg',{method:'HEAD'});
   assert.equal(cover.headers.get('content-type'),'image/jpeg');
   assert.ok(Number(cover.headers.get('content-length')) > 0);
   assert.match(html, /href="\/login">Вход для преподавателя/u);
