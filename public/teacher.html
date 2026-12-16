@@ -863,11 +863,7 @@ async function renderPdfPreview(body, file) {
   }
 }
 /* ---------- фото HEIC (с iPhone): браузеры на Windows их не показывают, переводим в JPEG на лету ---------- */
-var heicReady=null, HEIC_P={}, HEIC_OBJ={}, HEIC_Q=Promise.resolve();
-function heicLib(){
-  if(!heicReady)heicReady=loadScript("https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js").then(function(){return window.heic2any;},function(e){heicReady=null;throw e;});
-  return heicReady;
-}
+var HEIC_P={}, HEIC_OBJ={}, HEIC_Q=Promise.resolve();
 function isHeicBytes(buf){
   var b=new Uint8Array(buf); if(b.length<12)return false;
   if(String.fromCharCode(b[4],b[5],b[6],b[7])!=="ftyp")return false;
@@ -877,9 +873,9 @@ function heicConvert(f){
   return getBlob(f).then(function(blob){
     return blob.slice(0,16).arrayBuffer().then(function(buf){
       if(!isHeicBytes(buf))throw new Error("not heic");
-      return heicLib().then(function(h){return h({blob:blob,toType:"image/jpeg",quality:0.85});});
+      return import("/static/vendor/heic-to-1.6.7/heic-to.js").then(function(h){return h.heicTo({blob:blob,type:"image/jpeg",quality:0.9});});
     });
-  }).then(function(o){var b=Array.isArray(o)?o[0]:o, url=URL.createObjectURL(b); HEIC_OBJ[fileUrl(f)]=url; return url;});
+  }).then(function(o){var url=URL.createObjectURL(o); HEIC_OBJ[fileUrl(f)]=url; return url;});
 }
 // преобразуем по одному, чтобы страница не зависала, если фото много
 function heicToUrl(f){
@@ -971,7 +967,7 @@ function hwCard(it){
   var work='';
   if(x.comment)work+='<p class="tk-text">Комментарий ученика: '+esc(x.comment)+'</p>';
   if(n)work+='<div class="hw-work">'+x.files.map(function(f,i){
-    var img=/^image\//.test(f.type||"");
+    var img=/^image\//.test(f.type||"")||/\.hei[cf]$/i.test(f.name||"");
     return '<button type="button" class="hw-wf" data-action="sub-open" data-l="'+esc(x.lessonId)+'" data-s="'+esc(x.studentId)+'" data-i="'+i+'" title="Открыть, проверить и ответить">'+
       (img?'<img class="hw-img" src="'+esc(fileUrl(f))+'" alt="Работа: '+esc(it.name)+'" loading="lazy">':'<span class="hw-pdf">'+esc(f.name)+'</span>')+'</button>';}).join("")+'</div>';
   return '<article class="hwc"><div class="hwc-head"><b>'+esc(it.name)+'</b>'+(it.g?'<span class="muted">'+esc(it.g.name)+'</span>':'')+
@@ -1202,7 +1198,7 @@ function renderViewer(){
   if(V.sub)fbPreview(fbDraft(V.sub).text);
   var t=f.type||"";
   if(t==="text/note"){body.innerHTML='<p class="muted">Ученик прислал только комментарий, он показан выше.</p>';return;}
-  if(/^image\//.test(t)){
+  if(/^image\//.test(t)||/\.hei[cf]$/i.test(f.name||"")){
     var img=new Image(); img.alt=f.name; img.className="v-img";
     img.onload=function(){if(V===my){body.innerHTML="";body.appendChild(img);}};
     img.onerror=function(){
@@ -1215,7 +1211,7 @@ function renderViewer(){
         i2.src=u;
       },function(){if(V===my)body.innerHTML='<p class="err">Картинку не удалось загрузить. Попробуйте обновить страницу.</p>';});
     };
-    img.src=fileUrl(f);
+    img.src=HEIC_OBJ[fileUrl(f)]||fileUrl(f);
   } else if(isPdf){
     renderPdfPreview(body,f);
   } else {

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Интерактивы · HelenMath</title>
+  <link rel="icon" href="/static/icon.svg">
   <link rel="stylesheet" href="/static/cabinet-appearance.css">
   <style>
     *{box-sizing:border-box}
@@ -16,6 +17,29 @@
     select{background:var(--surface,#fff);color:inherit} button{cursor:pointer;background:#713d91;color:white} button:disabled{opacity:.55}
     a{color:inherit} table{width:100%;border-collapse:collapse;text-align:left} td,th{padding:.5rem;border-bottom:1px solid var(--line,#ded2e9)}
     .table{overflow-x:auto} #notice{min-height:1.5em;margin-top:.5rem} form{margin-top:.75rem}
+
+    main{overflow-wrap:anywhere}
+    label{grid-template-columns:minmax(0,1fr)}
+    select,input{width:100%;min-width:0}
+    form.actions{align-items:flex-end}
+    form.actions label{flex:1 1 14rem}
+    [hidden]{display:none!important}
+    #change-version{background:transparent;color:var(--ink)}
+    #report:not(:empty){margin-top:1rem}
+    @media(max-width:44rem){
+      main{padding:.75rem} section,article{padding:.875rem}
+      h1{font-size:1.6rem} h2{font-size:1.25rem}
+      form.actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
+      select,button{min-height:44px}
+      #import button{margin-top:.75rem;width:100%}
+      table,tbody,tr,td{display:block}
+      thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      tr{padding:.65rem 0;border-top:1px solid var(--line)}
+      td{border:0;padding:.2rem 0}
+      td:first-child{font-weight:700}
+      td[data-label]{display:flex;justify-content:space-between;gap:.75rem}
+      td[data-label]::before{content:attr(data-label);color:var(--muted);max-width:70%}
+    }
   </style>
   <script>try { const settings=JSON.parse(localStorage.getItem('helenmath.teacher.appearance')) || {}; document.documentElement.dataset.cabinetColor=['light','dark'].includes(settings.color)?settings.color:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'; } catch {}</script>
   <script src="/static/interactives.js" defer></script>
@@ -35,9 +59,10 @@
   <section>
     <h2 tabindex="-1" id="results-title">Результаты</h2>
     <form id="results" class="actions">
-      <label>Версия<select name="version" required></select></label>
       <label>Группа<select name="group" required></select></label>
-      <button type="submit" disabled>Показать результаты</button>
+      <label hidden>Версия<select name="version" required></select></label>
+      <button type="button" id="change-version" hidden>Другая версия</button>
+      <button type="submit" disabled>Обновить результаты</button>
     </form>
     <div class="table" id="report" aria-live="polite"></div>
   </section>

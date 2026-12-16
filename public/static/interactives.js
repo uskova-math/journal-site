@@ -21,18 +21,39 @@
     return data;
   }
 
-  async function load() {
+  const refresh = results.querySelector('[type=submit]');
+  const changeVersion = document.querySelector('#change-version');
+  let assignments = new Map();
+  let requestId = 0;
+
+  function chooseVersion(preferred) {
+    const count = versionSelect.options.length - 1;
+    versionSelect.value = preferred || assignments.get(groupSelect.value) ||
+      (count === 1 ? versionSelect.options[1].value : '');
+    const multiple = groupSelect.value && count > 1;
+    versionSelect.parentElement.hidden = !multiple || !!versionSelect.value;
+    changeVersion.hidden = !multiple || !versionSelect.value;
+    showResults();
+  }
+  groupSelect.addEventListener('change', () => chooseVersion());
+  changeVersion.addEventListener('click', () => {
+    changeVersion.hidden = true;
+    versionSelect.parentElement.hidden = false;
+    versionSelect.focus();
+  });
+  versionSelect.addEventListener('change', showResults);
+
+  async function load(group, versionId) {
     const data = await request('');
-    const oldVersion = versionSelect.value;
-    const oldGroup = groupSelect.value;
+    const oldVersion = versionId || versionSelect.value;
+    const oldGroup = group || groupSelect.value;
     const assignmentByGroup = new Map(data.assignments.map(row => [row.group, row.version]));
     const allGroups = data.groups.map(group => option(group.id,group.name)).join('');
     versionSelect.innerHTML = option('', 'Выберите версию')+data.versions.map(v => option(v.id,v.title)).join('');
     groupSelect.innerHTML = option('', 'Выберите группу')+allGroups;
-    const canReport = Boolean(data.versions.length && data.groups.length);
-    results.querySelector('button').disabled = !canReport;
-    if (data.versions.some(v => v.id === oldVersion)) versionSelect.value = oldVersion;
+    assignments = assignmentByGroup;
     if (data.groups.some(g => g.id === oldGroup)) groupSelect.value = oldGroup;
+    chooseVersion(data.versions.some(v => v.id === oldVersion) ? oldVersion : '');
     const versionNames = new Map(data.versions.map(v => [v.id,v.title]));
     versions.innerHTML = data.versions.map(version => {
       const currentGroups = data.groups.filter(g => assignmentByGroup.get(g.id) === version.id);
@@ -62,9 +83,7 @@
       try {
         await request('/assign',JSON.stringify({group,version:closing ? null : version, expected:assignmentByGroup.get(group) ?? null}));
         notice.textContent = closing ? 'Доступ закрыт. Результаты сохранены.' : 'Версия открыта выбранной группе.';
-        await load();
-        versionSelect.value = version;
-        groupSelect.value = group;
+        await load(group, version);
       } catch (error) {
         notice.textContent = error.message;
         buttons.forEach(button => {button.disabled = false;});
@@ -99,19 +118,27 @@
       notice.textContent = error.message;
     } finally { button.disabled = false; }
   });
-  results.addEventListener('submit',async event => {
+  results.addEventListener('submit', event => {
     event.preventDefault();
-    const button = event.submitter;
-    button.disabled = true;
+    showResults();
+  });
+  async function showResults() {
+    const id = ++requestId;
+    refresh.disabled = true;
+    report.textContent = '';
+    if (!groupSelect.value || !versionSelect.value) return;
+    report.textContent = 'Загружаю результаты…';
+    const title = esc(versionSelect.selectedOptions[0].textContent);
     const params = new URLSearchParams({version:versionSelect.value,group:groupSelect.value});
     try {
       const {students} = await request('/results?'+params);
-      report.innerHTML = students.length ? '<table><thead><tr><th>Ученик</th><th>Статус</th><th>Этапы</th><th>Верно с первой попытки</th></tr></thead><tbody>'+
-        students.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(row.stages===5?'Завершил':row.started?'В процессе':'Не начал')+
-          '</td><td>'+row.stages+' из 5</td><td>'+row.correct+' из '+row.answered+'</td></tr>').join('')+'</tbody></table>' :
-        '<p>В группе пока нет учеников.</p>';
-    } catch (error) { report.textContent = error.message; }
-    finally { button.disabled = false; }
-  });
+      if (id !== requestId) return;
+      report.innerHTML = '<p>'+title+'</p>' + (students.length ? '<table><thead><tr><th>Ученик</th><th>Статус</th><th>Этапы</th><th>Верно с первой попытки</th></tr></thead><tbody>'+
+        students.map(row=>'<tr><td>'+esc(row.name)+'</td><td data-label="Статус">'+(row.stages===5?'Завершил':row.started?'В процессе':'Не начал')+
+          '</td><td data-label="Этапы">'+row.stages+' из 5</td><td data-label="Верно с первой попытки">'+row.correct+' из '+row.answered+'</td></tr>').join('')+'</tbody></table>' :
+        '<p>В группе пока нет учеников.</p>');
+    } catch (error) { if (id === requestId) report.textContent = error.message; }
+    finally { if (id === requestId) refresh.disabled = false; }
+  }
   load().catch(error => {notice.textContent=error.message;});
 })();
