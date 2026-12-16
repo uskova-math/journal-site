@@ -38,6 +38,10 @@ function packInfo(pack) {
           (card.image != null && (!Object.hasOwn(pack.images, card.image) || !validText(card.alt, 200))) ||
           (card.variable != null && !validText(card.variable, 500)) ||
           !Array.isArray(card.fields) || !card.fields.length || card.fields.length > 20) invalid();
+      if (card.coords && (card.fields.length !== 2 || !card.fields.every(field => field?.numeric))) invalid();
+      if (card.lines && (!Array.isArray(card.lines) || !card.lines.length || card.lines.length > 20 ||
+          !card.lines.every(line => validText(line, 400)) || card.fields.length !== 1)) invalid();
+      if (card.solutionImage && !Object.hasOwn(pack.images, card.solutionImage)) invalid();
       for (const field of card.fields) {
         if (!field || !validText(field.label, 150) || !validText(field.answer, 400) ||
             (field.options != null && (!Array.isArray(field.options) || field.options.length < 2 ||
@@ -48,7 +52,7 @@ function packInfo(pack) {
     }
   }
   return { title: pack.title.trim(), topics: pack.topics, total: pack.stages.reduce((sum, stage) =>
-    sum + stage.cards.reduce((count, card) => count + card.fields.length, 0), 0) };
+    sum + stage.cards.reduce((count, card) => count + (card.coords ? 1 : card.fields.length), 0), 0) };
 }
 
 function checkAnswer(field, input) {
@@ -128,8 +132,9 @@ function createInteractives({ allDocs, getDoc, putDoc }) {
           invalid('Ответьте на все вопросы в задании.');
         }
         attempt.answers.push(values);
-        attempt.correct += fields.filter((field, i) => checkAnswer(field, values[i])).length;
-        attempt.answered += fields.length;
+        const right = fields.filter((field, i) => checkAnswer(field, values[i])).length;
+        attempt.correct += cards[index].coords ? Number(right === fields.length) : right;
+        attempt.answered += cards[index].coords ? 1 : fields.length;
         let cutoff = 0;
         attempt.stages = pack.stages.filter(stage => (cutoff += stage.cards.length) <= attempt.answers.length).length;
         saveAttempt(id, ctx.sid, attempt);

@@ -40,9 +40,10 @@
   function stats() {
     return answers.reduce((sum, values, index) => {
       const {fields} = cards[index];
+      const right = fields.filter((field,i) => isCorrect(field,values[i])).length;
       return {
-        right:sum.right + fields.filter((field,i) => isCorrect(field,values[i])).length,
-        total:sum.total + fields.length,
+        right:sum.right + (cards[index].coords ? Number(right === fields.length) : right),
+        total:sum.total + (cards[index].coords ? 1 : fields.length),
       };
     }, {right:0,total:0});
   }
@@ -60,6 +61,24 @@
       field.options.map(option => '<option'+(option === value ? " selected" : "")+'>'+escape(option)+'</option>').join("")+'</select>' :
       '<input type="text" required'+name+' inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+escape(value)+'"'+disabled+'>';
     return '<label class="pair"><span>'+escape(field.label)+'</span>'+input+'</label>';
+  }
+  function controls(card, saved) {
+    if (card.lines) {
+      const selected = saved ? saved[0].split(", ") : [];
+      const rows = card.lines.map((line, i) =>
+        '<label class="step-row"><input type="checkbox" name="a0" value="'+(i+1)+'"'+
+        (saved ? ' disabled' : '')+(selected.includes(String(i+1)) ? ' checked' : '')+'>'+
+        (i+1)+'. '+escape(line)+'</label>');
+      return '<p><b>Отметь все шаги, на которых ученик допустил новую ошибку.</b></p>'+
+        '<p>Если дальше он верно считает с уже полученными данными, эти строки отмечать не нужно.</p>'+rows.join("");
+    }
+    if (card.coords) {
+      const inputs = card.fields.map((field,i) =>
+        '<input type="text" inputmode="text" required name="a'+i+'" aria-label="'+escape(field.label)+'"'+
+        (saved ? ' disabled value="'+escape(saved[i])+'"' : '')+'>');
+      return '<div class="coords">('+inputs.join(' ; ')+')</div>';
+    }
+    return '<div class="fields">'+card.fields.map((field,i) => fieldMarkup(field,i,saved)).join("")+'</div>';
   }
   function render() {
     const progress = completed(), score = stats();
@@ -79,6 +98,7 @@
     const stage = stages[card.level], saved = reviewing ? answers[index] : null;
     let markup = '<div class="card-meta"><span>Задание '+(card.within + 1)+' из '+card.total+'</span><span class="score">Верно: '+score.right+' из '+score.total+'</span></div>'+
       '<h2>'+stage.title+'</h2>';
+    if (card.lines && card.title) markup += '<h3>'+escape(card.title)+'</h3>';
     if (card.review) {
       markup += '<div class="equation-prompt"><p>Решить уравнение</p><p class="equation">'+escape(card.equation)+'</p><p>Отобрать корни на <span class="interval">'+escape(card.interval)+'</span>.</p></div>';
     } else if (card.credit) {
@@ -88,10 +108,10 @@
       if (card.variable) markup += '<p class="variable">'+escape(card.variable)+'</p>';
     }
     if (card.image) {
-      const image = '<img class="task-image" alt="'+escape(card.alt)+'" src="'+DEMO.images[card.image]+'">';
+      const image = '<img class="task-image" alt="'+escape(card.alt)+'" src="'+DEMO.images[saved && card.solutionImage ? card.solutionImage : card.image]+'">';
       markup += card.review ? '<details open><summary>Решение ученика</summary>'+image+'</details><p>Выставьте 0 или 1 балл отдельно за каждый пункт.</p>' : image;
     }
-    markup += '<form><div class="fields">'+card.fields.map((field,i) => fieldMarkup(field,i,saved)).join("")+'</div>';
+    markup += '<form>'+controls(card,saved);
     if (!saved) markup += '<button type="submit" class="primary">Проверить</button>';
     markup += '</form>';
     if (saved) {
@@ -101,7 +121,7 @@
       const corrections = card.fields.map((field,i) => {
         if (isCorrect(field,saved[i])) return "";
         if (field.radio) return '<p>Правильное уравнение</p><p class="feedback-equation"><strong>'+escape(field.answer)+'</strong></p>';
-        return '<p>'+escape(card.fields.length === 1 ? "Правильный ответ" : field.label)+': <strong>'+
+        return '<p>'+escape(card.lines ? "Строки с ошибками" : card.fields.length === 1 ? "Правильный ответ" : field.label)+': <strong>'+
           escape(field.numeric ? format(field.answer) : field.answer)+'</strong></p>';
       }).join("");
       const explanation = card.explanation.startsWith("<p>") ? card.explanation : '<p>'+escape(card.explanation)+'</p>';
@@ -126,10 +146,19 @@
     if (button.disabled) return;
     const values = new FormData(form);
     const index = answers.length;
+    if (cards[index].lines && !values.has("a0")) {
+      form.querySelector(".game-error")?.remove();
+      const hint = document.createElement("p");
+      hint.className = "game-error";
+      hint.setAttribute("role","alert");
+      hint.textContent = "Выбери хотя бы одну строку.";
+      form.append(hint);
+      return;
+    }
     button.disabled = true;
     form.querySelector(".game-error")?.remove();
     try {
-      setState(await request({index, values:cards[index].fields.map((_,i) => values.get("a"+i))}));
+      setState(await request({index, values:cards[index].fields.map((_,i) => values.getAll("a"+i).join(", "))}));
       reviewing = true;
       render(); showNext();
     } catch (error) {
