@@ -1092,9 +1092,25 @@ function importVariants(buf) {
 }
 
 /* ---------- маршруты ---------- */
+// Only the last public preview request per service and resource, in memory.
+const previews = {Telegram:{}, Meta:{}, VK:{}};
+function previewService(req) {
+  const ua = req.headers['user-agent'] || '';
+  if (/TelegramBot/i.test(ua)) return 'Telegram';
+  if (/facebookexternalhit|meta-external|Facebot|ThreadsBot/i.test(ua)) return 'Meta';
+  if (/vkShare|vkBot/i.test(ua)) return 'VK';
+}
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname, m = req.method;
+  const cover = p === '/static/helenmath/card.jpg';
+  const preview = (cover || p === '/' || p === '/math') && previewService(req);
+  if (preview && m === 'GET') {
+    const key = cover ? 'image' : p;
+    const entry = previews[preview][key] = {at:new Date().toISOString(), status:'pending'};
+    res.once('finish', () => { entry.status = res.statusCode; });
+    res.once('close', () => { if (!res.writableFinished) entry.status = 'interrupted'; });
+  }
   let mm;
   const ip = req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress;
 
@@ -1112,6 +1128,7 @@ async function handle(req, res) {
   if (p.startsWith('/static/') && (m === 'GET' || m === 'HEAD')) {
     const f = path.normalize(path.join(PUBLIC, p));
     if (!f.startsWith(path.join(PUBLIC, 'static'))) return send(res, 404, '');
+    if (cover) return sendStatic(res, f, {'Cache-Control':'public, max-age=86400'});
     return sendStatic(res, f);
   }
   if (p === '/sw.js' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'sw.js'), { 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' });
@@ -1123,7 +1140,10 @@ async function handle(req, res) {
     return fs.readFile(path.join(PUBLIC, 'landing.html'), 'utf8', (err, html) => {
       if (err) return send(res, 500, 'Ошибка загрузки');
       if (p === '/math') html = html.replace('property="og:url" content="https://helenmath.ru/"', 'property="og:url" content="https://helenmath.ru/math"');
-      send(res, 200, html, {'Content-Type':'text/html; charset=utf-8', 'Content-Length':Buffer.byteLength(html), 'Cache-Control':'public, max-age=0, must-revalidate'});
+      if (preview) {
+        html = html.split('<link rel="icon"')[0] + '</head><body><h1>Математика с Еленой Усковой</h1><p>Подготовка к ОГЭ и профильному ЕГЭ.</p></body></html>';
+      }
+      send(res, 200, html, {'Content-Type':'text/html; charset=utf-8', 'Content-Length':Buffer.byteLength(html), 'Vary':'User-Agent', 'Cache-Control':'public, max-age=0, must-revalidate'});
     });
   }
   if (p === '/login' && m === 'GET') return isTeacher(req) ? redirect(res, '/t/') : page(res, 'login.html');
@@ -1249,6 +1269,7 @@ async function handle(req, res) {
   /* --- дальше только для учителя --- */
   if (p.startsWith('/api/')) {
     if (!isTeacher(req)) return json(res, 401, { error: 'Нужно войти.' });
+    if (p === '/api/link-previews' && m === 'GET') return json(res, 200, previews);
     if (m !== 'GET' && !String(req.headers['x-journal'] || '')) return json(res, 403, { error: 'Запрос отклонён.' });
     if (p === '/api/interactives' && m === 'GET') return json(res, 200, interactives.teacher());
     if (p === '/api/interactives' && m === 'POST') return json(res, 201, {id:interactives.install(await readJson(req, maxPack))});
