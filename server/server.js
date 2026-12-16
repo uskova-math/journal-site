@@ -180,7 +180,7 @@ const MIME_BY_EXT = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.
 function sendStatic(res, file, extraHeaders) {
   fs.readFile(file, (err, buf) => {
     if (err) return send(res, 404, 'Не найдено', { 'Content-Type': 'text/plain; charset=utf-8' });
-    send(res, 200, buf, Object.assign({ 'Content-Type': MIME_BY_EXT[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }, extraHeaders || {}));
+    send(res, 200, buf, Object.assign({ 'Content-Length': buf.length, 'Content-Type': MIME_BY_EXT[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }, extraHeaders || {}));
   });
 }
 function page(res, name) { sendStatic(res, path.join(PUBLIC, name), { 'Cache-Control': 'no-store' }); }
@@ -1116,7 +1116,16 @@ async function handle(req, res) {
   }
   if (p === '/sw.js' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'sw.js'), { 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' });
   if (p === '/manifest.webmanifest' && m === 'GET') return sendStatic(res, path.join(PUBLIC, 'manifest.webmanifest'));
-  if (p === '/' && m === 'GET') return page(res, 'landing.html');
+  if (p === '/robots.txt' && (m === 'GET' || m === 'HEAD')) {
+    return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /t/\nDisallow: /s/\nDisallow: /api/\nDisallow: /student-files/\nDisallow: /_blob/\n', {'Content-Type':'text/plain; charset=utf-8'});
+  }
+  if ((p === '/' || p === '/math') && (m === 'GET' || m === 'HEAD')) {
+    return fs.readFile(path.join(PUBLIC, 'landing.html'), 'utf8', (err, html) => {
+      if (err) return send(res, 500, 'Ошибка загрузки');
+      if (p === '/math') html = html.replace('property="og:url" content="https://helenmath.ru/"', 'property="og:url" content="https://helenmath.ru/math"');
+      send(res, 200, html, {'Content-Type':'text/html; charset=utf-8', 'Content-Length':Buffer.byteLength(html), 'Cache-Control':'public, max-age=0, must-revalidate'});
+    });
+  }
   if (p === '/login' && m === 'GET') return isTeacher(req) ? redirect(res, '/t/') : page(res, 'login.html');
   if (p === '/login' && m === 'POST') {
     if (tooManyAttempts(ip)) return json(res, 429, { error: 'Слишком много попыток. Подождите 15 минут.' });
