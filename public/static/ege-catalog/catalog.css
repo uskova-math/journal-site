@@ -22,6 +22,8 @@ a{color:var(--accent);text-underline-offset:3px}
 .wordmark span{color:var(--berry)}
 .filters{padding:18px;border:1px solid var(--line);border-radius:8px;background:var(--paper);display:grid;grid-template-columns:1fr 1.15fr;gap:12px 18px}
 .filters label{display:grid;gap:4px;color:var(--muted);font-size:14px;font-weight:600;min-width:0}
+.filters label.distinct-choice{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;color:var(--accent)}
+.filters #distinct{accent-color:var(--accent);width:20px;height:20px;min-height:0;flex:none;margin:0;cursor:pointer}
 .more{grid-column:1/-1;color:var(--muted);font-size:14px}.more summary,.topic-details summary{cursor:pointer;width:fit-content}
 .extra-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin-top:8px}
 .topic-details{color:var(--muted);font-size:13px}.topic-details .tags{margin-top:5px}

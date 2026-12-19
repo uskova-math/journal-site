@@ -6,11 +6,11 @@
   <base href="/static/ege-catalog/">
   <title>Профильная математика · Банк заданий HelenMath</title>
   <link rel="icon" type="image/png" href="/static/helenmath/HelenMath-icon.png">
-  <link rel="stylesheet" href="catalog.css?v=20261212">
-  <script defer src="fipi-data.js?v=themes1"></script>
+  <link rel="stylesheet" href="catalog.css?v=20261219">
+  <script defer src="fipi-data.js?v=themes2"></script>
   <script defer src="/static/answer-field.js?v=3"></script>
   <script defer src="/static/practice-print.js?v=1"></script>
-  <script defer src="catalog.js?v=20261212"></script>
+  <script defer src="catalog.js?v=20261219"></script>
   <script defer src="student-practice.js?v=20261210"></script>
 </head>
 <body>
@@ -37,6 +37,7 @@
     <label id="source-field" hidden>Источник<select id="bank"><option value="all" disabled hidden>ФИПИ и продвинутые</option><option value="fipi" selected>Только ФИПИ</option><option value="advanced" disabled hidden>Только продвинутые</option></select></label>
     <label>Номер задания ЕГЭ<select id="exam"><option value="">Все номера</option></select></label>
     <label class="wide">Тема<select id="theme"><option value="">Все темы</option></select></label>
+    <label class="wide distinct-choice"><input id="distinct" type="checkbox">По одной задаче каждого типа</label>
     <label id="advanced-role-field" class="wide" hidden>Задачи из сборника<select id="advanced-role"><option value="">Основные и ДЗ</option><option value="main">Только основные</option><option value="homework">Только ДЗ</option></select></label>
     <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state"><option value="all">Показывать все</option><option value="unsolved">Только нерешённые</option><option value="solved">Только решённые</option></select></label>
     <details class="more"><summary>Поиск по коду и дополнительные фильтры</summary>

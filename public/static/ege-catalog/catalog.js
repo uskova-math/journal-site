@@ -10,7 +10,7 @@
   const examNumbers = Object.keys(bank.exam_positions).map(Number);
   const partButtons = [...$("exam-parts").querySelectorAll("button")];
   const plurals = new Intl.PluralRules("ru");
-  let ordered = fipi, pool = [], pages = [], current = 0;
+  let ordered = fipi, pool = [], listed = [], pages = [], current = 0;
   let isTraining = false, draw = null;
   let advancedCount = 0;
   let typesetText = null;
@@ -89,11 +89,23 @@
     pool = visible.filter(t => state === "all" || practice.solved.has(t.key) === (state === "solved"));
     $("practice-progress").textContent = "Решено с автопроверкой: " + solved.length + " из " + checkable.length;
     $("repeat-practice").hidden = !isTraining || state !== "unsolved" || !solved.length ||
-      (pool.length > 0 && ($("strategy").value !== "sample" || pool.length >= $("amount").valueAsNumber));
+      (pool.length > 0 && ($("strategy").value !== "sample" || distinctRows(pool).length >= $("amount").valueAsNumber));
     $("repeat-practice").textContent = pool.length ? "Добавить решённые" : "Повторить решённые";
   }
+  function distinctRows(rows, random = false) {
+    if (!$("distinct").checked) return rows;
+    const groups = new Map();
+    for (const task of rows) {
+      const key = task.exam_number + ":" + (task.pattern || task.prototype_id || task.key);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(task);
+    }
+    return Array.from(groups.values(), group => random ? samplePreferNew(group, 1)[0] :
+      group.find(t => !practice?.savesProgress || !practice.solved.has(t.key)) || group[0]);
+  }
   function showRows() {
-    const visible = unified ? (draw || pool) : isTraining ? (draw || []) : pool;
+    listed = distinctRows(pool);
+    const visible = unified ? (draw || listed) : isTraining ? (draw || []) : listed;
     pages = []; current = 0;
     for (let i = 0; i < visible.length; i += 10) pages.push(visible.slice(i, i + 10));
     render();
@@ -172,7 +184,8 @@
   }
   function render() {
     $("list").replaceChildren(...(pages[current] || []).map(card));
-    let count = "Найдено заданий — " + pool.length.toLocaleString("ru-RU");
+    let count = "Найдено заданий — " + listed.length.toLocaleString("ru-RU");
+    if ($("distinct").checked) count += " из " + pool.length.toLocaleString("ru-RU");
     if ((unified || isTraining) && draw) {
       count = "В тренировке — " + tasksLabel(draw.length);
       if (!unified && trainingUsesAmount() && $("amount").valueAsNumber > draw.length) {
@@ -213,7 +226,7 @@
     $("advanced-note").hidden = !advancedCount || $("bank").value === "fipi";
     const details = [];
     if (part === "all") {
-      const count = Math.min($("amount").valueAsNumber || 0, pool.length);
+      const count = Math.min($("amount").valueAsNumber || 0, listed.length);
       details.push(tasksLabel(count) + " из найденных");
     } else {
       const present = new Set((draw || pool).map(t => t.exam_number));
@@ -233,7 +246,8 @@
   function makeDraw() {
     let picks;
     if (trainingUsesAmount()) {
-      picks = samplePreferNew(pool, Math.min($("amount").valueAsNumber, pool.length));
+      const candidates = distinctRows(pool, true);
+      picks = samplePreferNew(candidates, Math.min($("amount").valueAsNumber, candidates.length));
     } else {
       const groups = groupBy(pool, "exam_number");
       picks = [];
@@ -301,6 +315,7 @@
   };
   $("back-to-catalog").onclick = () => {draw = null; showRows(); $("draw").focus();};
   $("practice-state").onchange = refreshPool;
+  $("distinct").onchange = refreshPool;
   $("repeat-practice").onclick = () => {
     $("practice-state").value = "all";
     refreshPool();
@@ -375,7 +390,8 @@
       if (!Array.isArray(codes) || !codes.every(c => Object.hasOwn(bank.topics, c))) {
         throw new TypeError(message + "Неизвестный код КЭС.");
       }
-      return {id, key:"advanced:" + id, source:"advanced", exam_number:n, prototype_id:key, theme:bank.exam_positions[n],
+      return {id, key:"advanced:" + id, source:"advanced", exam_number:n, prototype_id:key,
+        pattern:row.pattern || key, theme:row.theme?.trim() || bank.exam_positions[n],
         statement:text, images, topic_codes:[...codes], answer_type:row.answer_type || "",
         role:row.role || "", role_title:row.role_title || ""};
     });
