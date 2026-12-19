@@ -1092,6 +1092,35 @@ function importVariants(buf) {
   return { variants: out };
 }
 
+function deleteVariant(id) {
+  const removedFiles = [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const variant = getDoc('variants', id);
+    const tasks = [...(variant?.part1 || []), ...(variant?.part2 || [])];
+    const files = new Set(tasks.flatMap(t => (t.files || []).map(f => f.id)));
+    Q.del.run('variants', id);
+    for (const coll of ['attempts', 'vscores']) {
+      for (const doc of allDocs(coll)) {
+        if (doc.data.variantId === id) Q.del.run(coll, doc.id);
+      }
+    }
+    const referenced = db.prepare('SELECT 1 FROM docs WHERE instr(data, ?) > 0 LIMIT 1');
+    for (const fid of files) {
+      if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(fid) || referenced.get(fid)) continue;
+      Q.fileDel.run(fid);
+      removedFiles.push(fid);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  for (const fid of removedFiles) {
+    try { fs.rmSync(path.join(FILES_DIR, fid), {force:true}); } catch (e) {}
+  }
+}
+
 /* ---------- маршруты ---------- */
 // Only the last public preview request per service and resource, in memory.
 const previews = {Telegram:{}, Meta:{}, VK:{}};
@@ -1326,6 +1355,8 @@ async function handle(req, res) {
       if (m === 'PUT') {
         const body = await readJson(req);
         if (!isPlain(body)) return json(res, 400, { error: 'Нужен объект.' });
+        if (coll === 'vscores' && !getDoc('variants', String(body.variantId || '')))
+          return json(res, 404, { error: 'Вариант не найден.' });
         const cur = coll === 'lessons' || coll === 'submissions' ? getDoc(coll, id) : null;
         putDoc(coll, id, body);
         notifyStudentDocument(coll, id, cur, body);
@@ -1340,7 +1371,11 @@ async function handle(req, res) {
         notifyStudentDocument(coll, id, cur, next);
         return json(res, 200, { ok: true });
       }
-      if (m === 'DELETE') { Q.del.run(coll, id); return json(res, 200, { ok: true }); }
+      if (m === 'DELETE') {
+        if (coll === 'variants') deleteVariant(id);
+        else Q.del.run(coll, id);
+        return json(res, 200, { ok: true });
+      }
     }
     if (p === '/api/files' && m === 'POST') {
       const buf = await readBody(req, 25 * 1024 * 1024);

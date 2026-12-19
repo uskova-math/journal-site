@@ -451,6 +451,13 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .vt-row{display:flex;align-items:center;flex-wrap:wrap}
 .vt-row .cat-row{flex:1;min-width:240px}
 .vt-groups{display:flex;gap:4px 14px;flex-wrap:wrap;padding:6px 14px;font-size:14px}
+.btn.vt-delete{flex:none;min-height:34px;margin:4px 10px 4px 0;padding:5px 8px;font-size:13px}
+.vt-del-confirm{margin:0 12px 10px}
+@media (max-width:680px){
+  .vt-row .cat-row{min-width:0}
+  .vt-groups{order:1;flex-basis:100%;padding-top:0}
+  .btn.vt-delete{min-height:44px}
+}
 .vt-tasks{display:flex;flex-direction:column;gap:10px}
 .vt-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .vt-results-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
@@ -2583,7 +2590,7 @@ function catChange(tg){
 }
 
 /* ---------- варианты (учитель) ---------- */
-var VT={open:{},del:null,msg:"",busy:false,group:null};
+var VT={open:{},del:null,delError:"",msg:"",busy:false,group:null};
 /* ---------- шкала перевода баллов и баллы за 2-ю часть ---------- */
 var SC={cfg:null,v2:{},pt:{},paste:{},open:false,loaded:false,loading:false,err:"",msg:"",t:null};
 function scReq(m,u,b){
@@ -2709,6 +2716,7 @@ function p2Typed(t){
   if(raw!==""&&!/^\d+(\.\d+)?$/.test(raw)){t.classList.add("vt-miss");return;}
   t.classList.remove("vt-miss");
   SC.pt[key]=setTimeout(function(){
+    if(VT.busy===vid||!varById(vid))return;
     var n=raw===""?null:parseFloat(raw);
     var body=n==null?null:{variantId:vid,studentId:sid,score:n,updated:Date.now()};
     scReq(n==null?"DELETE":"PUT","/api/docs/vscores/"+key,body).then(function(){
@@ -2731,11 +2739,15 @@ function attNumbers(r){
     '<p><strong>Ошибки</strong> '+(r.mistakes.length?esc(r.mistakes.join(", ")):"—")+'</p>'+
     '<p><strong>Без ответа</strong> '+(r.omitted.length?esc(r.omitted.join(", ")):"—")+'</p></details>';
 }
-function saveVar(v){var d=Object.assign({},v);delete d.id;write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).set(d);});}
+function saveVar(v){
+  if(VT.busy===v.id||!varById(v.id))return;
+  var d=Object.assign({},v);delete d.id;
+  write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).update(d);});
+}
 function vSet(v){var st=String(v.set||"").trim(),src=String(v.source||"");if(st&&!/^ЕГЭ 20\d\d$/.test(st))return st;var m=/(20\d\d)/.exec(st)||/(20\d\d)/.exec(src);if(!m)return st;return (/ЕГЭ\s*проф/i.test(src)?"ЕГЭ профиль ":"ЕГЭ ")+m[1];}
 function renderVariantsT(){
   var h='<div class="toolbar"><button class="btn ghost" data-action="vt-back">← К журналу</button><h2 style="margin:0">Варианты</h2></div>';
-  h+='<section class="panel vt-up"><h2>Загрузить варианты</h2><p class="hint" style="margin:6px 0 10px">Архив с вариантами, который подготовил Claude: задания картинками и ответы. Ответы хранятся только на вашем сервере, ученикам они не видны.</p>'+
+  h+='<section class="panel vt-up"><h2>Загрузить варианты</h2><p class="hint" style="margin:6px 0 10px">Выберите подготовленный ZIP-архив с изображениями заданий и ответами. Ответы хранятся только на вашем сервере, ученикам они не видны.</p>'+
     '<div class="cat-btns"><label class="btn" for="vt-file" style="cursor:pointer">Выбрать архив</label><input type="file" id="vt-file" accept=".zip,application/zip" hidden></div>'+
     (VT.msg?'<p class="pg-msg" role="status" style="margin-top:8px">'+esc(VT.msg)+'</p>':'')+'</section>';
   h+=renderScalesT();
@@ -2782,7 +2794,14 @@ function renderVariantsT(){
     var x=head+'<article class="cat-task'+(open?' open':'')+'"><div class="vt-row"><button class="cat-row" data-action="vt-toggle" data-v="'+esc(v.id)+'" aria-expanded="'+open+'">'+
       '<span class="cat-title">'+esc(v.title)+(vSet(v)?' <span class="vt-setname">'+esc(vSet(v))+'</span>':'')+'</span><span class="cat-meta">'+n1+' + '+(v.part2||[]).length+' заданий'+(noAns?' · без ответа: '+noAns:'')+'</span><span class="cat-chev" aria-hidden="true">'+(open?'▴':'▾')+'</span></button>'+
       '<span class="vt-groups">'+S.groups.map(function(gr){var on=(v.groups||[]).indexOf(gr.id)>=0;
-        return '<label class="check"><input type="checkbox" data-vtg="'+esc(v.id)+'" data-g="'+esc(gr.id)+'"'+(on?' checked':'')+'> '+esc(gr.name)+'</label>';}).join("")+'</span></div>';
+        return '<label class="check"><input type="checkbox" data-vtg="'+esc(v.id)+'" data-g="'+esc(gr.id)+'"'+(on?' checked':'')+(VT.busy===v.id?' disabled':'')+'> '+esc(gr.name)+'</label>';}).join("")+'</span>'+
+      '<button type="button" class="btn danger vt-delete" data-action="vt-del" data-v="'+esc(v.id)+'" aria-label="Удалить '+esc(v.title)+'" aria-expanded="'+(VT.del===v.id)+'"'+(VT.busy?' disabled':'')+'>Удалить</button></div>';
+    if(VT.del===v.id){
+      x+='<div class="confirm vt-del-confirm"><span>Удалить «'+esc(v.title)+'» вместе с попытками и баллами учеников?</span>'+
+        '<button type="button" class="btn" style="background:var(--miss);border-color:var(--miss)" data-action="vt-del-yes" data-v="'+esc(v.id)+'"'+(VT.busy?' disabled>Удаляю…':'>Удалить')+'</button>'+
+        '<button type="button" class="link" data-action="vt-del-no"'+(VT.busy?' disabled':'')+'>Отмена</button>'+
+        (VT.delError?'<span role="alert">'+esc(VT.delError)+'</span>':'')+'</div>';
+    }
     if(open){
       x+='<div class="cat-body"><div class="field" style="max-width:420px"><label for="vtt-'+v.id+'">Название</label><input type="text" id="vtt-'+v.id+'" data-vtt="'+esc(v.id)+'" value="'+esc(v.title)+'"></div>'+
         '<div class="field" style="max-width:420px"><label for="vts-'+v.id+'">Сборник</label><input type="text" id="vts-'+v.id+'" data-vts="'+esc(v.id)+'" value="'+esc(vSet(v))+'" placeholder="например, ЕГЭ профиль 2026"></div>'+
@@ -2792,9 +2811,7 @@ function renderVariantsT(){
             '<div class="v-ans"><label for="vta-'+v.id+'-'+k+'">Ответ</label><input type="text" id="vta-'+v.id+'-'+k+'" data-vta="'+esc(v.id)+'" data-k="'+k+'" value="'+esc(t.answer||"")+'"'+(t.answer?'':' class="vt-miss" placeholder="нет ответа"')+'></div></div></div>';
         }).join("")+(v.part2||[]).map(function(t){
           return '<div class="vt-task"><div class="v-n">'+esc(t.n)+'</div><div>'+(t.files||[]).map(function(f){return '<img class="vt-img" src="'+esc(f.url||("/_blob/"+f.id))+'" alt="" loading="lazy">';}).join("")+'<p class="hint">Вторая часть: ученик присылает фото решения.</p></div></div>';
-        }).join("")+'</div>'+
-        '<div class="cat-foot2">'+(VT.del===v.id?'<span class="confirm">Удалить «'+esc(v.title)+'» вместе с результатами учеников?<button class="btn" style="background:var(--miss);border-color:var(--miss)" data-action="vt-del-yes" data-v="'+esc(v.id)+'">Удалить</button><button class="link" data-action="vt-del-no">Отмена</button></span>'
-          :'<button class="btn danger" data-action="vt-del" data-v="'+esc(v.id)+'">Удалить вариант</button>')+'</div></div>';
+        }).join("")+'</div></div>';
     }
     return x+'</article>';
   }).join("")+'</div>';
@@ -2809,16 +2826,23 @@ function vtAction(a,d){
     case "vt-group": VT.group=d.g; render(); return true;
     case "vt-set": VT.set=d.set; render(); return true;
     case "vt-toggle": VT.open[d.v]=!VT.open[d.v]; render(); return true;
-    case "vt-del": VT.del=d.v; render(); return true;
-    case "vt-del-no": VT.del=null; render(); return true;
+    case "vt-del": if(!VT.busy){VT.del=d.v;VT.delError="";render();} return true;
+    case "vt-del-no": if(!VT.busy){VT.del=null;VT.delError="";render();} return true;
     case "vt-del-yes": {
-      var v=varById(d.v); if(!v)return true;
-      (v.part1||[]).concat(v.part2||[]).forEach(function(t){(t.files||[]).forEach(function(f){S.assets&&S.assets.delete(f.id).catch(function(){});});});
-      S.vars=S.vars.filter(function(x){return x.id!==v.id;});
-      write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).delete();});
-      S.atts.filter(function(x){return x.variantId===v.id;}).forEach(function(x){write("attempts/"+x.id,function(){return S.db.doc("attempts/"+x.id).delete();});});
-      Object.keys(SC.v2).filter(function(k){return k.indexOf(v.id+"_")===0;}).forEach(function(k){delete SC.v2[k];scReq("DELETE","/api/docs/vscores/"+k).catch(function(){});});
-      VT.del=null; render(); return true;}
+      var v=varById(d.v); if(!v||VT.del!==v.id||VT.busy)return true;
+      VT.busy=v.id; VT.delError=""; render();
+      write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).delete();},function(ok){
+        VT.busy=false;
+        if(ok){
+          S.vars=S.vars.filter(function(x){return x.id!==v.id;});
+          S.atts=S.atts.filter(function(x){return x.variantId!==v.id;});
+          Object.keys(SC.v2).filter(function(k){return k.indexOf(v.id+"_")===0;}).forEach(function(k){delete SC.v2[k];});
+          delete VT.open[v.id]; VT.del=null;
+          window.SITE.refresh();
+        }else VT.delError="Не удалось удалить вариант. Попробуйте ещё раз.";
+        render();
+      });
+      return true;}
   }
   return false;
 }

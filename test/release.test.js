@@ -293,6 +293,47 @@ test('variant retries keep earlier results and the first score; bank files stay 
   assert.ok(savedProgress.solved.includes(fipiKey));
   assert.equal(Object.hasOwn(savedProgress,'answers'),false);
 });
+test('deleting a variant removes its results and unused task files only', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-delete-variant-'));
+  const password = crypto.randomUUID();
+  setPassword(dir, password);
+  const app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
+  const headers = {Cookie:login.headers.get('set-cookie').split(';')[0], 'X-Journal':'1'};
+  const put = async (coll, id, data) => {
+    const res = await app.request('/api/docs/'+coll+'/'+id,{method:'PUT',headers,body:JSON.stringify(data)});
+    assert.equal(res.status,200);
+  };
+  const upload = async () => {
+    const res = await app.request('/api/files',{method:'POST',headers:{...headers,'Content-Type':'image/png'},body:Buffer.from('test image')});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  const unique = await upload(), shared = await upload();
+  await put('groups','class',{name:'Alpha',students:[{id:'pupil',name:'Student'}]});
+  const task = {n:'1',answer:'42'};
+  await put('variants','first',{title:'First',groups:['class'],part1:[{...task,files:[unique,shared]}]});
+  await put('variants','second',{title:'Second',groups:['class'],part1:[{...task,files:[shared]}]});
+  for (const id of ['first','second']) {
+    await put('attempts',id+'_pupil',{variantId:id,studentId:'pupil',attempts:[]});
+    await put('vscores',id+'_pupil',{variantId:id,studentId:'pupil',score:2});
+  }
+  const link = await (await app.request('/api/links/pupil',{method:'POST',headers})).json();
+  const endpoint = '/api/docs/variants/first';
+  assert.equal((await app.request(endpoint,{method:'DELETE'})).status,401);
+  for (let i=0;i<2;i++) assert.equal((await app.request(endpoint,{method:'DELETE',headers})).status,200);
+  for (const coll of ['variants','attempts','vscores']) {
+    const {docs} = await (await app.request('/api/docs/'+coll,{headers})).json();
+    assert.deepEqual(docs.map(d=>d.id),[coll==='variants'?'second':'second_pupil']);
+  }
+  assert.equal((await app.request(unique.url,{headers})).status,404);
+  assert.equal((await app.request(shared.url,{headers})).status,200);
+  assert.equal(fs.existsSync(path.join(dir,'files',unique.id)),false);
+  assert.deepEqual((await (await app.request('/api/s/'+link.token)).json()).variants.map(v=>v.id),['second']);
+  assert.equal((await app.request(endpoint,{method:'PATCH',headers,body:JSON.stringify({title:'Stale'})})).status,404);
+  assert.equal((await app.request('/api/docs/vscores/first_pupil',{method:'PUT',headers,body:JSON.stringify({variantId:'first',studentId:'pupil',score:3})})).status,404);
+});
 test('release can log in, submit, restore files and safely import a teacher export',async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'journal-release-'));
   const dir=path.join(temp,'live'), password=crypto.randomUUID();
