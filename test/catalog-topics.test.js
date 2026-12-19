@@ -5,6 +5,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {egeTheme, advancedInfo} = require('../server/practice-topics');
 
+test('every OGE task belongs to a visible topic and exactly one family within its position', () => {
+  const context = {window:{}};
+  for (const file of ['catalog-data.js','types.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '../public/static/oge-catalog', file), 'utf8');
+    require('node:vm').runInNewContext(source, context);
+  }
+  const {HelenMathOgeData:bank, HelenMathOgeTypes:families} = context.window;
+  const byId = new Map(bank.tasks.map(t => [t.id,t]));
+  const seen = new Set();
+  for (const ids of families) {
+    const positions = new Set();
+    for (const id of ids) {
+      const task = byId.get(id);
+      assert.ok(task && !seen.has(id), id);
+      seen.add(id);
+      positions.add(task.exam_number);
+      assert.ok(task.topic_codes.some(c => bank.topics[c] && /^[1-8](\.|$)/.test(c)), id);
+    }
+    assert.equal(positions.size, 1);
+  }
+  assert.equal(seen.size, bank.tasks.length);
+  assert.equal(new Set(bank.tasks.map(t => t.exam_number)).size, 25);
+});
+
 test('every FIPI exam position has complete topic coverage', () => {
   const source = fs.readFileSync(path.join(__dirname, '../server/fipi-catalog-source.js'), 'utf8');
   const bank = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));

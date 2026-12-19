@@ -6,12 +6,13 @@
   <base href="/static/oge-catalog/">
   <title>ОГЭ по математике · Банк заданий HelenMath</title>
   <link rel="icon" type="image/png" href="/static/helenmath/HelenMath-icon.png">
-  <link rel="stylesheet" href="/static/ege-catalog/catalog.css?v=20261212">
+  <link rel="stylesheet" href="/static/ege-catalog/catalog.css?v=20261219">
   <link rel="stylesheet" href="catalog.css?v=1">
-  <script defer src="catalog-data.js?v=2"></script>
+  <script defer src="catalog-data.js?v=3"></script>
+  <script defer src="types.js?v=1"></script>
   <script defer src="/static/answer-field.js?v=3"></script>
   <script defer src="/static/practice-print.js?v=1"></script>
-  <script defer src="catalog.js?v=9"></script>
+  <script defer src="catalog.js?v=10"></script>
   <script defer src="/static/ege-catalog/student-practice.js?v=20261210"></script>
 </head>
 <body data-exam="oge">
@@ -36,6 +37,7 @@
     <label id="scenario-field">Сюжет для № 1–5<select id="scenario"><option value="">Все сюжеты</option></select></label>
     <label id="topic-field">Тема<select id="topic"><option value="">Все темы</option></select></label>
     <label id="query-field">Код или текст<input id="query" type="search" placeholder="Например, F2EFEB" autocomplete="off"></label>
+    <label id="distinct-field" class="wide distinct-choice"><input id="distinct" type="checkbox">По одной задаче каждого типа</label>
     <label id="practice-state-field" class="wide" hidden>Решённые задания<select id="practice-state">
       <option value="all">Показывать все</option><option value="unsolved">Только нерешённые</option><option value="solved">Только решённые</option>
     </select></label>

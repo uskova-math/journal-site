@@ -3,6 +3,10 @@
   const bank = window.HelenMathOgeData;
   const $ = id => document.getElementById(id);
   const byGuid = new Map(bank.tasks.map(task => [task.guid, task]));
+  const family = new Map();
+  window.HelenMathOgeTypes.forEach((ids, index) => {
+    for (const id of ids) family.set(id, index);
+  });
   const scenarios = new Map(bank.scenarios.map(scenario => [scenario.guid, scenario]));
   const pagers = [...document.querySelectorAll(".catalog-pages")];
   const practicalPositions = [1, 2, 3, 4, 5];
@@ -95,16 +99,30 @@
   function canCheck(task) {
     return practice ? practice.keys.has(keyFor(task)) : Boolean(task.answer_format);
   }
-  function filteredTasks() {
+  function positionTasks() {
     const position = $("position").value;
-    const topic = $("topic").value;
     const scenario = Number(position) > 5 ? "" : $("scenario").value;
-    const query = normalized($("query").value);
     return ordered.filter(task =>
       (!position || (position === "practical" ? Boolean(task.scenario_guid) : position === String(task.exam_number))) &&
-      (!scenario || scenarios.get(task.scenario_guid)?.topic === scenario) &&
+      (!scenario || scenarios.get(task.scenario_guid)?.topic === scenario));
+  }
+  function filteredTasks() {
+    const topic = $("topic").value;
+    const query = normalized($("query").value);
+    return positionTasks().filter(task =>
       (!topic || task.topic_codes.some(code => code === topic || code.startsWith(topic + "."))) &&
       (!query || words(task).includes(query)) && matchesState(task));
+  }
+  function distinctRows(rows, random = false) {
+    if (!$("distinct").checked) return rows;
+    const groups = new Map();
+    for (const task of rows) {
+      const key = family.get(task.id) ?? task.guid;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(task);
+    }
+    return Array.from(groups.values(), group => random ? randomItem(group) :
+      group.find(task => !practice?.solved.has(keyFor(task))) || group[0]);
   }
   function updateProgress() {
     if (practice?.savesProgress) $("practice-progress").textContent =
@@ -150,8 +168,10 @@
       list.replaceChildren(...(draw.group ? [sharedCondition(draw.group)] : []), ...draw.tasks.map(task => card(task, !draw.group)));
       return;
     }
-    const tasks = filteredTasks();
+    const matches = filteredTasks();
+    const tasks = distinctRows(matches);
     $("count").textContent = "Найдено заданий — " + tasks.length.toLocaleString("ru-RU");
+    if ($("distinct").checked) $("count").textContent += " из " + matches.length.toLocaleString("ru-RU");
     renderPagers(tasks.length);
     list.replaceChildren(...(tasks.length ? tasks.slice((page - 1) * pageSize, page * pageSize).map(task => card(task)) :
       [node("p", "По этому запросу заданий нет. Измените фильтры.")]));
@@ -169,7 +189,7 @@
       const picked = randomItem(choices);
       return picked ? {group:picked.group, tasks:picked.slots.map(randomItem)} : {tasks:[]};
     }
-    const pool = filteredTasks().filter(t => canCheck(t) || !t.answer_format);
+    const pool = distinctRows(filteredTasks().filter(t => canCheck(t) || !t.answer_format), true);
     const amount = Math.min($("amount").valueAsNumber, pool.length);
     for (let i = 0; i < amount; i++) {
       const target = i + Math.floor(Math.random() * (pool.length - i));
@@ -185,7 +205,7 @@
   }
   function updateMode() {
     const set = training && $("strategy").value === "set";
-    for (const id of ["position-field", "topic-field", "query-field"]) $(id).hidden = set;
+    for (const id of ["position-field", "topic-field", "query-field", "distinct-field"]) $(id).hidden = set;
     $("setup").hidden = !training;
     $("amount-field").hidden = $("amount").disabled = set;
     $("browse").setAttribute("aria-pressed", String(!training));
@@ -207,16 +227,24 @@
   }
   const sections = {"1":"Числа и вычисления","2":"Алгебраические выражения","3":"Уравнения, неравенства и текстовые задачи",
     "4":"Последовательности","5":"Функции и графики","6":"Координаты","7":"Геометрия","8":"Вероятность и статистика"};
-  for (const [code, title] of Object.entries(sections)) {
-    $("topic").add(new Option(title, code));
+  function refreshTopics() {
+    const select = $("topic"), previous = select.value;
+    const available = new Set(positionTasks().flatMap(task => task.topic_codes.map(code => code.split(".")[0])));
+    select.replaceChildren(new Option("Все темы", ""));
+    for (const [code, title] of Object.entries(sections)) {
+      if (available.has(code)) select.add(new Option(title, code));
+    }
+    if (available.has(previous)) select.value = previous;
   }
+  refreshTopics();
   for (const pager of pagers) {
     const select = pager.querySelector("[data-page]");
     select.onchange = () => turnPage(Number(select.value));
     pager.querySelector("[data-prev]").onclick = () => turnPage(page - 1);
     pager.querySelector("[data-next]").onclick = () => turnPage(page + 1);
   }
-  for (const id of ["position","scenario","topic","practice-state"]) $(id).onchange = refreshFilters;
+  $("position").onchange = $("scenario").onchange = () => {refreshTopics(); refreshFilters();};
+  for (const id of ["topic","practice-state","distinct"]) $(id).onchange = refreshFilters;
   $("query").oninput = refreshFilters;
   $("strategy").onchange = updateMode;
   $("browse").onclick = () => setMode(false);
