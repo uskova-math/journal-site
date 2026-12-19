@@ -19,7 +19,7 @@ const { DatabaseSync } = require('node:sqlite');
 const push = require('./push');
 const { writeJson, createBackup } = require('./backup');
 const { readAdvancedCollection } = require('./advanced-collection');
-const { egeTheme } = require('./practice-topics');
+const { egeTheme, advancedInfo } = require('./practice-topics');
 const totp = require('./totp');
 const variantProgress = require('../public/static/variant-progress');
 
@@ -762,6 +762,7 @@ function practiceRows(prefix, student = false) {
   const positions = practiceFipiIndex().positions;
   return advancedCollection().rows.map(row => ({
     ...row,
+    ...advancedInfo(row),
     prototype_title:student ? positions[row.exam_number] : row.prototype_title,
     images:row.images.map(({name, ...image}) => ({
       ...image, ...(student ? {alt:'Условие задания'} : {}), src:prefix + name,
