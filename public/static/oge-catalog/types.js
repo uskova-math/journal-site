@@ -574,3 +574,11 @@ window.HelenMathOgeTypes = [
   ["AEDE0E","40A221","291F89","E0E9AB","BFB595","8FEFA6","A3C8CF","640A4D","B2024C","8D7613","2AA2FF","6CF394","093049","E32B27","DBE024","BEF8D1"],
   ["3C0EC5","3C3091","42A6F5","46C72B"],
 ];
+
+// Each reference identifies a whole family, regardless of its order in the bank.
+window.HelenMathOge21Topics = {
+  "Движение": ["1D4AF7","2B54CC","16250F","130306","0EB766","0578C0","0C2857","1A11FD","118EAD","1ACB58",
+    "08D4CB","2AEB4E","07E91E","3006CF","4295BD","217BDE","1D732D"],
+  "Работа": ["16183A","2F4CBB","3D0814","1D322C"],
+  "Проценты, смеси и сплавы": ["2A7987","772BB0","7B5B2F","22DE29"],
+};

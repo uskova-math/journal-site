@@ -27,6 +27,18 @@ test('every OGE task belongs to a visible topic and exactly one family within it
   }
   assert.equal(seen.size, bank.tasks.length);
   assert.equal(new Set(bank.tasks.map(t => t.exam_number)).size, 25);
+  const byFamily = new Map(families.flatMap(ids => ids.map(id => [id, ids])));
+  const assigned = new Set();
+  for (const refs of Object.values(context.window.HelenMathOge21Topics)) {
+    for (const ref of refs) {
+      for (const id of byFamily.get(ref)) {
+        assert.equal(byId.get(id).exam_number, 21);
+        assert.ok(!assigned.has(id), id);
+        assigned.add(id);
+      }
+    }
+  }
+  assert.equal(assigned.size, bank.tasks.filter(t => t.exam_number === 21).length);
 });
 
 test('every FIPI exam position has complete topic coverage', () => {

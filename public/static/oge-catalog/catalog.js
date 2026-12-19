@@ -7,6 +7,10 @@
   window.HelenMathOgeTypes.forEach((ids, index) => {
     for (const id of ids) family.set(id, index);
   });
+  const topic21 = new Map();
+  for (const [title, ids] of Object.entries(window.HelenMathOge21Topics)) {
+    for (const id of ids) topic21.set(family.get(id), title);
+  }
   const scenarios = new Map(bank.scenarios.map(scenario => [scenario.guid, scenario]));
   const pagers = [...document.querySelectorAll(".catalog-pages")];
   const practicalPositions = [1, 2, 3, 4, 5];
@@ -110,7 +114,7 @@
     const topic = $("topic").value;
     const query = normalized($("query").value);
     return positionTasks().filter(task =>
-      (!topic || task.topic_codes.some(code => code === topic || code.startsWith(topic + "."))) &&
+      (!topic || topicKeys(task).includes(topic)) &&
       (!query || words(task).includes(query)) && matchesState(task));
   }
   function distinctRows(rows, random = false) {
@@ -227,11 +231,17 @@
   }
   const sections = {"1":"Числа и вычисления","2":"Алгебраические выражения","3":"Уравнения, неравенства и текстовые задачи",
     "4":"Последовательности","5":"Функции и графики","6":"Координаты","7":"Геометрия","8":"Вероятность и статистика"};
+  function topicKeys(task) {
+    if ($("position").value === "21") return [topic21.get(family.get(task.id))];
+    return task.topic_codes.map(code => code.split(".")[0]);
+  }
   function refreshTopics() {
     const select = $("topic"), previous = select.value;
-    const available = new Set(positionTasks().flatMap(task => task.topic_codes.map(code => code.split(".")[0])));
+    const available = new Set(positionTasks().flatMap(topicKeys));
     select.replaceChildren(new Option("Все темы", ""));
-    for (const [code, title] of Object.entries(sections)) {
+    const options = $("position").value === "21" ?
+      Object.keys(window.HelenMathOge21Topics).map(title => [title, title]) : Object.entries(sections);
+    for (const [code, title] of options) {
       if (available.has(code)) select.add(new Option(title, code));
     }
     if (available.has(previous)) select.value = previous;
