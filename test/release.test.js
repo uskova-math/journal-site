@@ -417,6 +417,53 @@ test('variant numbers stay unique and teacher answer keys are never sent to stud
   assert.equal((await app.request('/api/docs/variants/'+b.id,{method:'DELETE',headers})).status,200);
   assert.equal((await app.request(newFile.url,{headers})).status,404);
 });
+test('ЕГЭ and ОГЭ have independent variant imports, numbers and group access', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-variant-exams-'));
+  const password = crypto.randomUUID();
+  setPassword(dir, password);
+  let app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
+  const headers = {Cookie:login.headers.get('set-cookie').split(';')[0], 'X-Journal':'1'};
+  const write = async (path, body, method='PUT') => {
+    const res = await app.request('/api/docs/'+path,{method,headers,body:JSON.stringify(body)});
+    assert.equal(res.status,200);
+  };
+  const docs = async () => (await (await app.request('/api/docs/variants',{headers})).json()).docs;
+  const archive = (set, answer) => storedZip([{name:'variant.json',data:new TextEncoder().encode(JSON.stringify({
+    title:'Вариант 1',set,part1:[{n:'1',images:['01.png'],answer}]}))},
+    {name:'01.png',data:Buffer.from('image')}]);
+  const upload = (exam,set,answer) => app.request('/api/variants/import?exam='+exam,{method:'POST',headers,body:archive(set,answer)});
+  await write('groups/ege',{name:'ЕГЭ',students:[{id:'pupil',name:'Student'},{id:'both',name:'Both'}]});
+  await write('groups/oge',{name:'ОГЭ',students:[{id:'both',name:'Both'}]});
+  await write('variants/legacy',{title:'Вариант 1',set:'Collection',groups:['ege'],part1:[{n:'1',answer:'7'}]});
+  assert.equal((await upload('oge','Collection','8')).status,200);
+  assert.equal((await upload('oge','Second collection','9')).status,200);
+  let variants = await docs();
+  const oge = variants.find(d=>d.data.exam==='oge' && d.data.set==='Collection');
+  const second = variants.find(d=>d.data.exam==='oge' && d.data.set==='Second collection');
+  assert.deepEqual([variants.find(d=>d.id==='legacy').data.studentNumber,oge.data.studentNumber,second.data.studentNumber],['1','1','1.2']);
+  await write('variants/'+oge.id,{groups:['oge']},'PATCH');
+  const reimport = await upload('ege','Collection','10');
+  assert.equal(reimport.status,200);
+  assert.equal((await reimport.json()).variants[0].id,'legacy');
+  assert.equal((await upload('invalid','Collection','11')).status,400);
+  variants=await docs();
+  assert.equal(variants.length,3);
+  assert.equal(variants.find(d=>d.id==='legacy').data.part1[0].answer,'7');
+  assert.equal(variants.find(d=>d.id===oge.id).data.part1[0].answer,'8');
+  assert.deepEqual(variants.find(d=>d.id===oge.id).data.groups,['oge']);
+  for (const [sid, exams] of [['pupil',['ege']],['both',['ege','oge']]]) {
+    const token=(await (await app.request('/api/links/'+sid,{method:'POST',headers})).json()).token;
+    const payload=(await (await app.request('/api/s/'+token)).json()).variants;
+    assert.deepEqual(payload.map(v=>v.exam).sort(),exams);
+    assert.ok(payload.every(v=>v.title==='Вариант 1' && !Object.hasOwn(v,'set')));
+  }
+  await app.stop();
+  app=await start(dir);
+  variants=await docs();
+  assert.deepEqual([variants.find(d=>d.id==='legacy').data.studentNumber,variants.find(d=>d.id===oge.id).data.studentNumber,variants.find(d=>d.id===second.id).data.studentNumber],['1','1','1.2']);
+});
 test('release can log in, submit, restore files and safely import a teacher export',async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'journal-release-'));
   const dir=path.join(temp,'live'), password=crypto.randomUUID();

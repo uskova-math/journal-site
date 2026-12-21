@@ -39,6 +39,17 @@
     return null;
   }
 
+  function variantExam(variant) {
+    return variant.exam === 'oge' ? 'oge' : 'ege';
+  }
+
+  function variantScoreExam(variant, group, overrides = {}) {
+    const assigned = overrides[group.id];
+    if (assigned === 'ege' || assigned === 'oge' || assigned === 'none') return groupExam(group, overrides);
+    if (variant.exam === 'ege' || variant.exam === 'oge') return variant.exam;
+    return groupExam(group, overrides);
+  }
+
   function score(result, hasP2, points, scale) {
     const p2 = Number.isFinite(points) ? points : null;
     const pending = hasP2 && p2 === null;
@@ -48,7 +59,7 @@
       tries:result.count, hasP2, p2, pending, primary, secondary:Number.isFinite(converted) ? converted : null};
   }
 
-  const api = {append, summarize, groupExam, score};
+  const api = {append, summarize, groupExam, variantExam, variantScoreExam, score};
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.variantProgress = api;
 })();

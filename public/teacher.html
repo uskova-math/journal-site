@@ -475,6 +475,8 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .vt-result-groups{display:flex;flex-wrap:wrap;min-width:0;max-width:100%;gap:6px}
 .vt-result-groups button{max-width:100%;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);padding:6px 12px;line-height:1.3;font-weight:600;overflow-wrap:anywhere;cursor:pointer}
 .vt-result-groups button[aria-pressed="true"]{border-color:var(--ink);background:var(--ink-soft);color:var(--ink)}
+.vt-exams{margin-bottom:14px}
+.vt-exams button{min-width:100px;min-height:44px;font-size:16px}
 @media (max-width:640px){
   .vt-results-head{display:grid;grid-template-columns:minmax(0,1fr)}
   .vt-result-groups button{min-height:44px}
@@ -526,7 +528,7 @@ a.btn{text-decoration:none}
 <div id="viewer"></div>
 <script src="/static/site-shim.js"></script>
 <script src="/static/feedback-math.js"></script>
-<script src="/static/variant-progress.js?v=2"></script>
+<script src="/static/variant-progress.js?v=3"></script>
 <script src="/static/practice-stats.js"></script>
 <script>
 (function(){
@@ -2611,7 +2613,7 @@ function catChange(tg){
 }
 
 /* ---------- варианты (учитель) ---------- */
-var VT={open:{},del:null,delError:"",msg:"",busy:false,group:null,solutions:{}};
+var VT={open:{},del:null,delError:"",exam:"ege",imports:{},busy:false,group:null,solutions:{}};
 /* ---------- шкала перевода баллов и баллы за 2-ю часть ---------- */
 var SC={cfg:null,v2:{},pt:{},paste:{},open:false,loaded:false,loading:false,err:"",msg:"",t:null};
 function scReq(m,u,b){
@@ -2710,7 +2712,7 @@ function scGroupExam(id,val){
 function p2Key(vid,sid){return (vid+"_"+sid).slice(0,64);}
 function variantScoreText(v,sid,g,result){
   if(!SC.loaded)return SC.err?"Не удалось загрузить шкалу":"Загружаем баллы…";
-  var ex=window.variantProgress.groupExam(g,scCfg().groups);
+  var ex=window.variantProgress.variantScoreExam(v,g,scCfg().groups);
   var sc=window.variantProgress.score(result,Boolean((v.part2||[]).length),SC.v2[p2Key(v.id,sid)],scCfg()[ex]);
   if(sc.pending)return "Итог после проверки части 2";
   var text="Первичный: "+sc.primary;
@@ -2764,7 +2766,7 @@ function saveVar(v,patch){
   if(VT.busy===v.id||!varById(v.id))return;
   write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).update(patch);});
 }
-function vSet(v){var st=String(v.set||"").trim(),src=String(v.source||"");if(st&&!/^ЕГЭ 20\d\d$/.test(st))return st;var m=/(20\d\d)/.exec(st)||/(20\d\d)/.exec(src);if(!m)return st;return (/ЕГЭ\s*проф/i.test(src)?"ЕГЭ профиль ":"ЕГЭ ")+m[1];}
+function vSet(v){var st=String(v.set||"").trim(),src=String(v.source||"");if(st&&!/^(?:ЕГЭ|ОГЭ) 20\d\d$/.test(st))return st;var m=/(20\d\d)/.exec(st)||/(20\d\d)/.exec(src);if(!m)return st;if(window.variantProgress.variantExam(v)==="oge")return "ОГЭ "+m[1];return (/ЕГЭ\s*проф/i.test(src)?"ЕГЭ профиль ":"ЕГЭ ")+m[1];}
 function vDisplay(v){return v.studentNumber?"Вариант "+v.studentNumber:(v.title||"Вариант");}
 function variantSolutionEditor(v){
   var state=VT.solutions[v.id]||{}, inputId="vt-sol-"+v.id;
@@ -2774,13 +2776,17 @@ function variantSolutionEditor(v){
     '</div>'+(state.message?'<p class="hint" role="status" style="margin:0">'+esc(state.message)+'</p>':'')+'</div>';
 }
 function renderVariantsT(){
+  var exam=VT.exam, upload=VT.imports[exam]||{};
   var h='<div class="toolbar"><button class="btn ghost" data-action="vt-back">← К журналу</button><h2 style="margin:0">Варианты</h2></div>';
-  h+='<section class="panel vt-up"><h2>Загрузить варианты</h2><p class="hint" style="margin:6px 0 10px">Выберите подготовленный ZIP-архив с изображениями заданий и ответами. Ответы хранятся только на вашем сервере, ученикам они не видны.</p>'+
-    '<div class="cat-btns"><label class="btn" for="vt-file" style="cursor:pointer">Выбрать архив</label><input type="file" id="vt-file" accept=".zip,application/zip" hidden></div>'+
-    (VT.msg?'<p class="pg-msg" role="status" style="margin-top:8px">'+esc(VT.msg)+'</p>':'')+'</section>';
+  h+='<div class="vt-result-groups vt-exams" role="group" aria-label="Экзамен">'+["ege","oge"].map(function(ex){
+    return '<button type="button" data-action="vt-exam" data-ex="'+ex+'" aria-pressed="'+(ex===exam)+'">'+SC_EX[ex]+'</button>';
+  }).join("")+'</div>';
+  h+='<section class="panel vt-up"><h2>Загрузить варианты '+SC_EX[exam]+'</h2><p class="hint" style="margin:6px 0 10px">Выберите подготовленный ZIP-архив с изображениями заданий и ответами. Ответы хранятся только на вашем сервере, ученикам они не видны.</p>'+
+    '<div class="cat-btns">'+(upload.busy?'<button type="button" class="btn" disabled>Загружаю архив…</button>':'<label class="btn" for="vt-file" style="cursor:pointer">Выбрать архив</label><input type="file" id="vt-file" accept=".zip,application/zip" hidden>')+'</div>'+
+    (upload.message?'<p class="pg-msg" role="status" style="margin-top:8px">'+esc(upload.message)+'</p>':'')+'</section>';
   h+=renderScalesT();
-  var vs=S.vars.slice().sort(function(a,b){return vDisplay(a).localeCompare(vDisplay(b),'ru',{numeric:true})||(a.order||0)-(b.order||0);});
-  if(!vs.length)return h+'<div class="panel empty">Вариантов пока нет.</div>';
+  var vs=S.vars.filter(function(v){return window.variantProgress.variantExam(v)===exam;}).sort(function(a,b){return vDisplay(a).localeCompare(vDisplay(b),'ru',{numeric:true})||(a.order||0)-(b.order||0);});
+  if(!vs.length)return h+'<div class="panel empty">Вариантов '+SC_EX[exam]+' пока нет.</div>';
   // результаты
   var g=S.groups.filter(function(x){return x.id===VT.group;})[0]||curGroup()||S.groups[0];
   if(g){
@@ -2823,7 +2829,7 @@ function renderVariantsT(){
     }
     if(open){
       x+='<div class="cat-body"><div class="field" style="max-width:420px"><label for="vtt-'+v.id+'">Исходное название</label><input type="text" id="vtt-'+v.id+'" data-vtt="'+esc(v.id)+'" value="'+esc(v.title)+'"></div>'+
-        '<div class="field" style="max-width:420px"><label for="vts-'+v.id+'">Сборник</label><input type="text" id="vts-'+v.id+'" data-vts="'+esc(v.id)+'" value="'+esc(vSet(v))+'" placeholder="например, ЕГЭ профиль 2026"></div>'+
+        '<div class="field" style="max-width:420px"><label for="vts-'+v.id+'">Сборник</label><input type="text" id="vts-'+v.id+'" data-vts="'+esc(v.id)+'" value="'+esc(vSet(v))+'" placeholder="например, '+(exam==="ege"?"ЕГЭ профиль 2026":"ОГЭ 2026")+'"></div>'+
         variantSolutionEditor(v)+'<p class="hint">Проверьте картинки и ответы. Ответ можно исправить прямо здесь. Если подходят несколько записей первой части, разделите их чертой: <b>0,5|1/2</b>. Запятая и точка считаются одинаково.</p>'+
         '<div class="vt-tasks">'+(v.part1||[]).map(function(t,k){
           return '<div class="vt-task"><div class="v-n">'+esc(t.n)+'</div><div>'+(t.files||[]).map(function(f){return '<img class="vt-img" src="'+esc(f.url||("/_blob/"+f.id))+'" alt="" loading="lazy">';}).join("")+
@@ -2843,6 +2849,7 @@ function vtAction(a,d){
     case "vt-sc-paste": scPaste(d.ex); return true;
     case "vt-open": S.mode="variants"; window.scrollTo(0,0); render(); return true;
     case "vt-back": S.mode=null; render(); return true;
+    case "vt-exam": VT.exam=d.ex; render(); return true;
     case "vt-group": VT.group=d.g; render(); return true;
     case "vt-toggle": VT.open[d.v]=!VT.open[d.v]; render(); return true;
     case "vt-del": if(!VT.busy){VT.del=d.v;VT.delError="";render();} return true;
@@ -2895,11 +2902,13 @@ function vtChange(t){
     var file=t.files[0];t.value="";uploadVariantSolution(t.dataset.vtSolution,file);return true;
   }
   if(t.id==="vt-file"&&t.files&&t.files[0]){
-    var f=t.files[0]; t.value=""; VT.msg="Загружаю «"+f.name+"» ("+Math.max(1,Math.round(f.size/1048576))+" МБ)…"; render();
-    fetch("/api/variants/import",{method:"POST",credentials:"same-origin",headers:{"X-Journal":"1","Content-Type":"application/zip"},body:f})
+    var f=t.files[0], exam=VT.exam; t.value="";
+    var upload=VT.imports[exam]={busy:true,message:"Загружаю «"+f.name+"» ("+Math.max(1,Math.round(f.size/1048576))+" МБ)…"}; render();
+    fetch("/api/variants/import?exam="+encodeURIComponent(exam),{method:"POST",credentials:"same-origin",headers:{"X-Journal":"1","Content-Type":"application/zip"},body:f})
       .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||("Ошибка "+r.status));return j;});})
-      .then(function(j){var upd=j.variants.filter(function(x){return x.updated;}).length, nw=j.variants.length-upd; VT.msg=(nw?"Добавлено новых вариантов: "+nw+". Отметьте у них группы, которым их открыть.":"")+(upd?(nw?" ":"")+"Обновлено уже загруженных: "+upd+" (группы, ответы и результаты учеников сохранены).":"");if(window.SITE.refresh)window.SITE.refresh();render();},
-        function(e){VT.msg="Не получилось: "+e.message;render();});
+      .then(function(j){var upd=j.variants.filter(function(x){return x.updated;}).length, nw=j.variants.length-upd; upload.message=(nw?"Добавлено новых вариантов: "+nw+". Отметьте у них группы, которым их открыть.":"")+(upd?(nw?" ":"")+"Обновлено уже загруженных: "+upd+" (группы, ответы и результаты учеников сохранены).":"");if(window.SITE.refresh)window.SITE.refresh();},
+        function(e){upload.message="Не получилось: "+e.message;})
+      .finally(function(){upload.busy=false;render();});
     return true;
   }
   return false;

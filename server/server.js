@@ -464,12 +464,13 @@ function attemptsPublic(a, v) {
 // Сборник варианта: явное поле set или год из source («… ЕГЭпроф 2025» → «ЕГЭ 2025»)
 function variantSet(v) {
   const set = String(v.set || '').trim(), src = String(v.source || '');
-  if (set && !/^ЕГЭ 20\d\d$/.test(set)) return set;          // своё название учителя
+  if (set && !/^(?:ЕГЭ|ОГЭ) 20\d\d$/.test(set)) return set;          // своё название учителя
   const m = /(20\d\d)/.exec(set) || /(20\d\d)/.exec(src);
   if (!m) return set;
+  if (variantProgress.variantExam(v) === 'oge') return 'ОГЭ ' + m[1];
   return (/ЕГЭ\s*проф/i.test(src) ? 'ЕГЭ профиль ' : 'ЕГЭ ') + m[1];
 }
-// Номер для ученика не зависит от того, каким группам открыт вариант.
+// Номера уникальны внутри экзамена и не зависят от доступа групп.
 function validVariantNumber(value) {
   return typeof value === 'string' && /^\d{1,8}(?:\.\d{1,8})?$/.test(value);
 }
@@ -488,24 +489,27 @@ function allocateVariantNumber(title, used) {
   return String(number);
 }
 function setVariantNumber(id, variant, previous) {
-  if (validVariantNumber(previous?.studentNumber) && previous.title === variant.title) {
+  const exam = variantProgress.variantExam(variant);
+  if (validVariantNumber(previous?.studentNumber) && previous.title === variant.title && variantProgress.variantExam(previous) === exam) {
     variant.studentNumber = previous.studentNumber;
     return;
   }
-  const used = new Set(allDocs('variants').filter(d=>d.id!==id).map(d=>d.data.studentNumber));
+  const used = new Set(allDocs('variants').filter(d=>d.id!==id && variantProgress.variantExam(d.data)===exam).map(d=>d.data.studentNumber));
   variant.studentNumber = allocateVariantNumber(variant.title, used);
 }
 function initializeVariantNumbers() {
   const list = allDocs('variants').sort((a,b)=>(a.data.created||0)-(b.data.created||0) ||
     (a.data.order||0)-(b.data.order||0) || a.updated-b.updated || a.id.localeCompare(b.id));
-  const used = new Set(), missing = [];
+  const used = {ege:new Set(), oge:new Set()}, missing = [];
   for (const doc of list) {
-    if (validVariantNumber(doc.data.studentNumber) && !used.has(doc.data.studentNumber)) used.add(doc.data.studentNumber);
+    const numbers = used[variantProgress.variantExam(doc.data)];
+    if (validVariantNumber(doc.data.studentNumber) && !numbers.has(doc.data.studentNumber)) numbers.add(doc.data.studentNumber);
     else missing.push(doc);
   }
   for (const doc of missing) {
-    doc.data.studentNumber = allocateVariantNumber(doc.data.title, used);
-    used.add(doc.data.studentNumber);
+    const numbers = used[variantProgress.variantExam(doc.data)];
+    doc.data.studentNumber = allocateVariantNumber(doc.data.title, numbers);
+    numbers.add(doc.data.studentNumber);
     putDoc('variants', doc.id, doc.data);
   }
 }
@@ -526,6 +530,7 @@ function publicVariant(id, v, sid, gids) {
   })) });
   return {
     id, title: 'Вариант ' + v.studentNumber, order: v.order || 0,
+    exam: v.exam === 'oge' || v.exam === 'ege' ? v.exam : undefined,
     part1: (v.part1 || []).map(strip), part2: (v.part2 || []).map(strip),
     result: attemptsPublic(studentRecord('attempts',id,sid).data, v),
     p2: part2Score(id, sid),
@@ -1122,12 +1127,12 @@ function unlinkVariantFiles(ids) {
     try { fs.rmSync(path.join(FILES_DIR, id), {force:true}); } catch (e) {}
   }
 }
-function importVariants(buf) {
+function importVariants(buf, exam) {
   const z = readZip(buf);
   const metas = z.names.filter(n => /(^|\/)variant\.json$/.test(n));
   if (!metas.length) throw Object.assign(new Error('В архиве нет variant.json.'), { status: 400 });
   const out = [], created = [], replaced = [];
-  const existing = allDocs('variants').length;
+  const existing = allDocs('variants').filter(d => variantProgress.variantExam(d.data) === exam).length;
   let removed = [];
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -1146,7 +1151,7 @@ function importVariants(buf) {
         }),
       });
       const title = String(spec.title || ('Вариант ' + (existing + k + 1)));
-      const set = variantSet({ set: spec.set, source: spec.source });
+      const set = variantSet({ exam, set: spec.set, source: spec.source });
       const part1 = (spec.part1 || []).map(conv), part2 = (spec.part2 || []).map(conv);
       let solutionPdf;
       if (spec.solutionPdf != null && typeof spec.solutionPdf !== 'string') throw invalid('Неверное имя PDF с решениями.');
@@ -1155,21 +1160,21 @@ function importVariants(buf) {
         created.push(solutionPdf.id);
       }
       // Повторная загрузка сохраняет назначение групп и исправленные учителем ответы.
-      const old = allDocs('variants').find(d => d.data.title === title && variantSet(d.data) === set);
+      const old = allDocs('variants').find(d => variantProgress.variantExam(d.data) === exam && d.data.title === title && variantSet(d.data) === set);
       if (old) {
         for (const [tasks, previous] of [[part1, old.data.part1], [part2, old.data.part2]]) {
           const answers = new Map((previous || []).map(t=>[String(t.n), t.answer]));
           tasks.forEach(t => { if (answers.get(t.n)) t.answer = answers.get(t.n); });
         }
         replaced.push(...variantFileIds(old.data));
-        const doc = Object.assign({}, old.data, { set, source: String(spec.source || old.data.source || ''), part1, part2, updated: Date.now() });
+        const doc = Object.assign({}, old.data, { exam, set, source: String(spec.source || old.data.source || ''), part1, part2, updated: Date.now() });
         if (solutionPdf) doc.solutionPdf = solutionPdf;
         putDoc('variants', old.id, doc);
         out.push({ id: old.id, title, part1: part1.length, part2: part2.length, updated: true });
         continue;
       }
       const id = crypto.randomBytes(10).toString('hex');
-      const doc = { title, set, order: existing + k, groups: [],
+      const doc = { title, exam, set, order: existing + k, groups: [],
         source: String(spec.source || ''), part1, part2, created: Date.now() };
       if (solutionPdf) doc.solutionPdf = solutionPdf;
       setVariantNumber(id, doc);
@@ -1524,8 +1529,10 @@ async function handle(req, res) {
       return json(res, 200, r);
     }
     if (p === '/api/variants/import' && m === 'POST') {
+      const exam = url.searchParams.get('exam') ?? 'ege';
+      if (exam !== 'ege' && exam !== 'oge') throw invalid('Выберите ЕГЭ или ОГЭ.');
       const buf = await readBody(req, 300 * 1024 * 1024);
-      return json(res, 200, importVariants(buf));
+      return json(res, 200, importVariants(buf, exam));
     }
     if ((mm = /^\/api\/variants\/([A-Za-z0-9_-]{1,64})\/solution$/.exec(p)) && m === 'POST') {
       const buf = await readBody(req, 25 * 1024 * 1024);
