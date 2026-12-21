@@ -114,7 +114,6 @@ h2{font-size:16px;margin:0 0 10px}
 .filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .filter input{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;flex:1;min-width:180px}
 /* статистика по вариантам */
-.vs-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;margin:18px 0 8px}.vs-h:first-of-type{margin-top:0}
 .vs-wrap{overflow-x:auto}
 .vs-t{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
 .vs-t th,.vs-t td{padding:8px 10px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
@@ -153,7 +152,6 @@ h2{font-size:16px;margin:0 0 10px}
 .hwsub.drop{background:var(--ink-soft)}
 /* варианты */
 .v-list{display:flex;flex-direction:column;gap:8px}
-.v-set{margin:18px 0 8px;font-size:17px}.v-setname{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px}.v-set:first-child{margin-top:0}
 .v-card{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-decoration:none;color:var(--text)}
 .v-card:hover{border-color:var(--ink)}
 .v-title{font-weight:600}
@@ -597,34 +595,28 @@ function variantNumbers(r){
 function renderVarStats(){
   var vs=(D.variants||[]).filter(function(v){return v.result;});
   if(!vs.length)return "";
-  var sets=[]; vs.forEach(function(v){var st=v.set||"";if(sets.indexOf(st)<0)sets.push(st);});
-  var EX={ege:"ЕГЭ",oge:"ОГЭ"};
-  var h='<section class="panel"><h2>Результаты по вариантам</h2>'+sets.map(function(st){
-    var items=vs.filter(function(v){return (v.set||"")===st;}).map(function(v){
-      var ex=examFor(v), sc=window.variantProgress.score(v.result,(v.part2||[]).length>0,v.p2,D.scales&&D.scales[ex]);
-      return {v:v,sc:sc,ex:ex,tv:sc.secondary};
-    });
-    var exs=[]; items.forEach(function(it){if(it.ex&&exs.indexOf(it.ex)<0)exs.push(it.ex);});
-    var anyEx=exs.length>0;
-    var prim=items.filter(function(it){return it.sc.primary!=null;}).map(function(it){return it.sc.primary;});
-    var sec=items.filter(function(it){return it.tv!=null;}).map(function(it){return it.tv;});
-    var body=items.map(function(it){
-      var sc=it.sc;
-      return '<tr><td><a href="#v-'+esc(it.v.id)+'">'+esc(it.v.title)+'</a></td><td>'+sc.p1+' из '+sc.total+
-        (sc.fix!=null?'<span class="vs-fix">после повторений: '+sc.fix+' из '+sc.total+'</span>':'')+
-        '<details class="v-result-details"><summary>По номерам</summary>'+variantNumbers(it.v.result)+'</details></td>'+
-        '<td>'+(!sc.hasP2?'—':sc.pending?'<span class="chip wait">ждёт проверки</span>':sc.p2)+'</td>'+
-        '<td>'+(sc.primary==null?'—':sc.primary)+'</td>'+
-        (anyEx?'<td class="vs-big">'+(it.tv==null?'—':it.tv)+'</td>':'')+'</tr>';
-    }).join("");
-    var sum=prim.length?'Средний первичный балл: '+fmtNum(prim.reduce(function(a,b){return a+b;},0)/prim.length)+
-      (sec.length?' · средний балл по шкале: '+fmtNum(sec.reduce(function(a,b){return a+b;},0)/sec.length)+' · лучший: '+Math.max.apply(null,sec):""):"";
-    return '<h3 class="vs-h">'+esc(st||"Другие варианты")+(exs.length===1?'<span class="chip star">'+EX[exs[0]]+'</span>':'')+'</h3>'+
-      '<div class="vs-wrap"><table class="vs-t"><thead><tr><th scope="col">Вариант</th><th scope="col">Часть 1</th><th scope="col">Часть 2</th><th scope="col">Первичный</th>'+
-      (anyEx?'<th scope="col">'+(exs.length===1&&exs[0]==="ege"?"Вторичный":"По шкале")+'</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
-      (sum?'<p class="vs-sum">'+sum+'</p>':'');
-  }).join("")+'<p class="hint" style="margin-top:12px">В первичный балл идёт первая попытка по части 1. Следующие попытки считаются работой над ошибками и в балл не входят. Первичный балл — сумма за обе части, баллы за часть 2 ставит преподаватель. Выбор периода на эти результаты не влияет.</p></section>';
-  return h;
+  var items=vs.map(function(v){
+    var ex=examFor(v), sc=window.variantProgress.score(v.result,(v.part2||[]).length>0,v.p2,D.scales&&D.scales[ex]);
+    return {v:v,sc:sc,ex:ex,tv:sc.secondary};
+  });
+  var exs=[]; items.forEach(function(it){if(it.ex&&exs.indexOf(it.ex)<0)exs.push(it.ex);});
+  var anyEx=exs.length>0;
+  var prim=items.filter(function(it){return it.sc.primary!=null;}).map(function(it){return it.sc.primary;});
+  var sec=items.filter(function(it){return it.tv!=null;}).map(function(it){return it.tv;});
+  var body=items.map(function(it){
+    var sc=it.sc;
+    return '<tr><td><a href="#v-'+esc(it.v.id)+'">'+esc(it.v.title)+'</a></td><td>'+sc.p1+' из '+sc.total+
+      (sc.fix!=null?'<span class="vs-fix">после повторений: '+sc.fix+' из '+sc.total+'</span>':'')+
+      '<details class="v-result-details"><summary>По номерам</summary>'+variantNumbers(it.v.result)+'</details></td>'+
+      '<td>'+(!sc.hasP2?'—':sc.pending?'<span class="chip wait">ждёт проверки</span>':sc.p2)+'</td>'+
+      '<td>'+(sc.primary==null?'—':sc.primary)+'</td>'+
+      (anyEx?'<td class="vs-big">'+(it.tv==null?'—':it.tv)+'</td>':'')+'</tr>';
+  }).join("");
+  var sum=prim.length&&exs.length<2?'Средний первичный балл: '+fmtNum(prim.reduce(function(a,b){return a+b;},0)/prim.length)+
+    (sec.length?' · средний балл по шкале: '+fmtNum(sec.reduce(function(a,b){return a+b;},0)/sec.length)+' · лучший: '+Math.max.apply(null,sec):""):"";
+  return '<section class="panel"><h2>Результаты по вариантам</h2><div class="vs-wrap"><table class="vs-t"><thead><tr><th scope="col">Вариант</th><th scope="col">Часть 1</th><th scope="col">Часть 2</th><th scope="col">Первичный</th>'+
+    (anyEx?'<th scope="col">'+(exs.length===1&&exs[0]==="ege"?"Вторичный":"По шкале")+'</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
+    (sum?'<p class="vs-sum">'+sum+'</p>':'')+'<p class="hint" style="margin-top:12px">В первичный балл идёт первая попытка по части 1. Следующие попытки считаются работой над ошибками и в балл не входят. Первичный балл — сумма за обе части, баллы за часть 2 ставит преподаватель. Выбор периода на эти результаты не влияет.</p></section>';
 }
 
 /* ---------- каталог заданий ---------- */
@@ -766,12 +758,9 @@ function varStatus(v){
 function renderVariants(){
   var vs=D.variants||[];
   if(!vs.length)return '<div class="panel empty">Вариантов пока нет.</div>';
-  var sets=[];vs.forEach(function(v){if(sets.indexOf(v.set||"")<0)sets.push(v.set||"");});
-  return sets.map(function(st){
-    return (sets.length>1?'<h2 class="v-set">'+esc(st||"Другие варианты")+'</h2>':'')+'<div class="v-list">'+vs.filter(function(v){return (v.set||"")===st;}).map(function(v){
-      return '<a class="v-card" href="#v-'+esc(v.id)+'"><span class="v-title">'+esc(v.title)+(v.set?'<span class="v-setname">'+esc(v.set)+'</span>':'')+'</span><span class="v-st">'+varStatus(v)+'</span></a>';
-    }).join("")+'</div>';
-  }).join("");
+  return '<div class="v-list">'+vs.map(function(v){
+    return '<a class="v-card" href="#v-'+esc(v.id)+'"><span class="v-title">'+esc(v.title)+'</span><span class="v-st">'+varStatus(v)+'</span></a>';
+  }).join("")+'</div>';
 }
 function repairButton(v, repairing){
   return '<button type="button" class="btn '+(repairing?'ghost':'')+'" data-vrepair="'+esc(v.id)+'" data-mode="'+(repairing?"all":"repair")+'">'+
@@ -785,7 +774,7 @@ function renderVariant(){
   var repairing=canRepair&&VAR_REPAIR===v.id;
   var attempts=r?r.results:{};
   var pend=(lsGet(PEND_KEY())||[]).some(function(x){return x.vid===v.id;});
-  var h='<a class="back" href="#variants">← Все варианты</a><header class="task-h"><div><h2 style="margin:0">'+esc(v.title)+(v.set?' <span style="font-weight:500;color:var(--muted)">· '+esc(v.set)+'</span>':'')+'</h2>'+
+  var h='<a class="back" href="#variants">← Все варианты</a><header class="task-h"><div><h2 style="margin:0">'+esc(v.title)+'</h2>'+
     '<div class="v-st" style="margin-top:6px">'+varStatus(v)+(r&&r.count>1?'<span class="v-att">с первой попытки '+r.first+' из '+r.total+'</span>':'')+'</div></div></header>';
   if(r)h+='<section class="panel v-result-panel"><h2>Результаты по номерам</h2>'+variantNumbers(r)+
     (canRepair?repairButton(v,repairing):'')+'</section>';

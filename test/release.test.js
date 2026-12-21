@@ -334,6 +334,89 @@ test('deleting a variant removes its results and unused task files only', async 
   assert.equal((await app.request(endpoint,{method:'PATCH',headers,body:JSON.stringify({title:'Stale'})})).status,404);
   assert.equal((await app.request('/api/docs/vscores/first_pupil',{method:'PUT',headers,body:JSON.stringify({variantId:'first',studentId:'pupil',score:3})})).status,404);
 });
+test('variant numbers stay unique and teacher answer keys are never sent to students', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-variant-key-'));
+  const password = crypto.randomUUID();
+  setPassword(dir, password);
+  const app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const login = await app.request('/login', {method:'POST', body:JSON.stringify({password})});
+  const headers = {Cookie:login.headers.get('set-cookie').split(';')[0], 'X-Journal':'1'};
+  const put = async (coll,id,data) => {
+    const res = await app.request('/api/docs/'+coll+'/'+id,{method:'PUT',headers,body:JSON.stringify(data)});
+    assert.equal(res.status,200);
+  };
+  const patch = async (id,data) => {
+    const res = await app.request('/api/docs/variants/'+id,{method:'PATCH',headers,body:JSON.stringify(data)});
+    assert.equal(res.status,200);
+  };
+  const readVariants = async () => (await (await app.request('/api/docs/variants',{headers})).json()).docs;
+  const documentPDF = Buffer.from('%PDF-1.4\nprivate teacher solution\n');
+  const makeSpec = (set, solution=true) => ({title:'Вариант 5',set,source:'Private author',
+    part1:[{n:'1',images:['source.png'],answer:'42'}],
+    part2:[{n:'13',images:['source.png'],...(solution?{answer:'private second part answer'}:{})}],
+    ...(solution?{solutionPdf:'teacher.pdf'}:{})});
+  const zip = (...specs) => storedZip(specs.flatMap((spec,i)=>[
+    {name:i+'/variant.json',data:new TextEncoder().encode(JSON.stringify(spec))},
+    {name:i+'/source.png',data:Buffer.from('image')},
+    {name:i+'/teacher.pdf',data:documentPDF},
+  ]));
+  const importZip = (body) => app.request('/api/variants/import',{method:'POST',headers,body});
+  const first = await importZip(zip(makeSpec('Collection A'),makeSpec('Collection B')));
+  assert.equal(first.status,200);
+  let docs = await readVariants();
+  const a=docs.find(x=>x.data.set==='Collection A'), b=docs.find(x=>x.data.set==='Collection B');
+  assert.deepEqual([a.data.studentNumber,b.data.studentNumber],['5','5.2']);
+  await put('groups','class',{name:'Class',students:[{id:'pupil',name:'Student'}]});
+  await patch(b.id,{groups:['class']});
+  const token=(await (await app.request('/api/links/pupil',{method:'POST',headers})).json()).token;
+  const cabinet=await app.request('/s/'+token+'/');
+  const proof=cabinet.headers.get('set-cookie').split(';')[0];
+  const student=async () => (await (await app.request('/api/s/'+token)).json()).variants;
+  const payload = await student();
+  assert.deepEqual(payload.map(v=>v.title),['Вариант 5.2']);
+  assert.equal(Object.hasOwn(payload[0],'set'),false);
+  assert.equal(Object.hasOwn(payload[0],'solutionPdf'),false);
+  assert.equal(Object.hasOwn(payload[0].part2[0],'answer'),false);
+  assert.ok(!JSON.stringify(payload).includes('Private author'));
+  assert.ok(!JSON.stringify(payload).includes('Collection B'));
+  assert.ok(!JSON.stringify(payload).includes(b.data.solutionPdf.id));
+  assert.equal((await app.request('/api/docs/variants')).status,401);
+  assert.equal((await app.request(b.data.solutionPdf.url)).status,404);
+  assert.equal((await app.request('/student-files/pupil/'+b.data.solutionPdf.id,{headers:{Cookie:proof}})).status,404);
+  const condition=await app.request('/student-files/pupil/'+b.data.part2[0].files[0].id,{headers:{Cookie:proof}});
+  assert.equal(condition.status,200);
+  assert.match(decodeURIComponent(condition.headers.get('content-disposition')), /Задание 13\.png/);
+  const pdfResponse=await app.request(b.data.solutionPdf.url,{headers});
+  assert.equal(pdfResponse.status,200);
+  assert.equal(pdfResponse.headers.get('content-type'),'application/pdf');
+  assert.deepEqual(Buffer.from(await pdfResponse.arrayBuffer()),documentPDF);
+  const legacy = await importZip(zip(makeSpec('Collection B',false)));
+  assert.equal(legacy.status,200);
+  docs = await readVariants();
+  assert.equal(docs.length,2);
+  const preserved=docs.find(x=>x.id===b.id).data;
+  assert.equal(preserved.solutionPdf.id,b.data.solutionPdf.id);
+  assert.equal(preserved.part2[0].answer,'private second part answer');
+  assert.deepEqual(preserved.groups,['class']);
+  const invalidZip=await importZip(zip(makeSpec('Collection C'),{...makeSpec('Collection B'),solutionPdf:'missing.pdf'}));
+  assert.equal(invalidZip.status,400);
+  assert.equal((await readVariants()).length,2);
+  const endpoint='/api/variants/'+b.id+'/solution';
+  assert.equal((await app.request(endpoint,{method:'POST',body:documentPDF})).status,401);
+  assert.equal((await app.request(endpoint,{method:'POST',headers,body:'invalid'})).status,400);
+  assert.equal((await readVariants()).find(x=>x.id===b.id).data.solutionPdf.id,b.data.solutionPdf.id);
+  const replacement=await app.request(endpoint,{method:'POST',headers:{...headers,'X-Filename':encodeURIComponent('new.pdf')},body:documentPDF});
+  assert.equal(replacement.status,200);
+  const newFile=(await replacement.json()).solutionPdf;
+  assert.notEqual(newFile.id,b.data.solutionPdf.id);
+  assert.equal((await app.request(b.data.solutionPdf.url,{headers})).status,404);
+  assert.equal((await app.request('/student-files/pupil/'+newFile.id,{headers:{Cookie:proof}})).status,404);
+  assert.equal((await app.request('/api/docs/variants/'+a.id,{method:'DELETE',headers})).status,200);
+  assert.deepEqual((await student()).map(v=>v.title),['Вариант 5.2']);
+  assert.equal((await app.request('/api/docs/variants/'+b.id,{method:'DELETE',headers})).status,200);
+  assert.equal((await app.request(newFile.url,{headers})).status,404);
+});
 test('release can log in, submit, restore files and safely import a teacher export',async t=>{
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'journal-release-'));
   const dir=path.join(temp,'live'), password=crypto.randomUUID();

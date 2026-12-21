@@ -424,6 +424,17 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
 .hw-tag.new{background:var(--ink);color:var(--on-ink)}.hw-tag.ok{color:var(--ok)}
 .hwc-foot{margin-top:10px}
 .v-task{padding:10px 14px;border-bottom:1px solid var(--line);max-height:34vh;overflow:auto;font-size:14px}
+.vt-key{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;background:var(--surface)}
+.vt-key summary{cursor:pointer;color:var(--ink);font-weight:600;line-height:1.4;padding:4px 0}
+.vt-key .hint{margin:4px 0 8px}
+.vt-key-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 12px;margin:8px 0 10px}
+.vt-key-list div{display:grid;grid-template-columns:2ch minmax(0,1fr);gap:8px;padding:5px 0;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.vt-key-list dt{font-weight:600;color:var(--ink)}
+.vt-key-list dd{margin:0}
+.vt-key .btn,.vt-solution-edit .btn{white-space:normal;max-width:100%}
+.vt-solution-edit{display:flex;flex-direction:column;gap:8px;background:var(--ink-soft);border-radius:8px;padding:10px 12px}
+.vt-solution-edit .cat-btns{align-items:center}
+.vt-answer2{width:min(100%,620px);min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:6px 10px;resize:vertical;font:inherit}
 /* архив учеников */
 .arch-list{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
 .arch-list li{display:list-item}
@@ -459,7 +470,6 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
   .btn.vt-delete{min-height:44px}
 }
 .vt-tasks{display:flex;flex-direction:column;gap:10px}
-.vt-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .vt-results-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
 .vt-results-head h2{min-width:0;margin:0;overflow-wrap:anywhere}
 .vt-result-groups{display:flex;flex-wrap:wrap;min-width:0;max-width:100%;gap:6px}
@@ -469,8 +479,6 @@ a.x{text-decoration:none;display:inline-flex;align-items:center}
   .vt-results-head{display:grid;grid-template-columns:minmax(0,1fr)}
   .vt-result-groups button{min-height:44px}
 }
-.vt-tabs .tab[aria-pressed="true"] .vt-cnt{color:var(--on-ink);opacity:.8}
-.vt-cnt{color:var(--muted);font-weight:400;margin-left:2px}
 .vt-setname{color:var(--muted);font-weight:400;margin-left:6px}
 .vt-task{display:grid;grid-template-columns:34px 1fr;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px}
 .vt-img{max-width:100%;height:auto;display:block;background:#fff;border-radius:6px;margin-bottom:6px}
@@ -579,7 +587,7 @@ function onWriteError(e){
 function render(){
   var ae=document.activeElement;
   if(S.view==="plan"&&ae&&ae.tagName==="INPUT"&&ae.closest&&ae.closest("#plan"))return;
-  if((S.mode==="catalog"||S.mode==="variants")&&ae&&ae.tagName==="INPUT"&&ae.type==="text"&&ae.closest&&ae.closest("#app"))return;
+  if((S.mode==="catalog"||S.mode==="variants")&&ae&&(ae.tagName==="INPUT"&&ae.type==="text"||ae.dataset.vt2a)&&ae.closest&&ae.closest("#app"))return;
   var h='<header class="top"><div><h1>Журнал групп</h1><p class="sub">Посещаемость и домашние задания</p></div>'+
     '<button class="teacher-menu-toggle" type="button" aria-label="Меню учителя" aria-expanded="false" aria-controls="teacher-menu">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>'+
@@ -929,7 +937,7 @@ function renderNewWorks(g){
   if(!list.length)return "";
   return '<section class="panel nw"><div class="debts-head"><h2>Новые работы</h2><span class="muted">'+list.length+' '+plural(list.length,"работа ждёт","работы ждут","работ ждут")+' проверки</span></div><div class="chips">'+
     list.map(function(x){var l=findLesson(x.lessonId), vv=subVar(x.lessonId), n=(x.files||[]).length;
-      return '<button class="chip nw-chip" data-action="sub-open" data-l="'+esc(x.lessonId)+'" data-s="'+esc(x.studentId)+'">'+esc(names[x.studentId])+' · '+(vv?esc(vv.title)+', ч. 2':'к '+fmtShort(l.date))+' · '+(n?n+' '+plural(n,"файл","файла","файлов"):"комментарий")+'</button>';
+      return '<button class="chip nw-chip" data-action="sub-open" data-l="'+esc(x.lessonId)+'" data-s="'+esc(x.studentId)+'">'+esc(names[x.studentId])+' · '+(vv?esc(vDisplay(vv))+', ч. 2':'к '+fmtShort(l.date))+' · '+(n?n+' '+plural(n,"файл","файла","файлов"):"комментарий")+'</button>';
     }).join("")+'</div></section>';
 }
 /* ---------- проверка домашек: все присланные работы в одном месте ---------- */
@@ -939,16 +947,29 @@ function taskInfo(l,v){
   if(v){
     var fl=[]; (v.part2||[]).forEach(function(t){(t.files||[]).forEach(function(f,i){
       fl.push({id:f.id,url:f.url,type:f.type||"image/jpeg",name:"Задание "+t.n+((t.files||[]).length>1?" ("+(i+1)+")":"")});});});
-    return {title:v.title+(vSet(v)?" · "+vSet(v):"")+", часть 2",text:"",files:fl};
+    return {title:vDisplay(v)+(vSet(v)?" · "+vSet(v):"")+", часть 2",text:"",files:fl,
+      variant:true,answers:(v.part2||[]).filter(function(t){return String(t.answer||"").trim();}),solutionPdf:v.solutionPdf};
   }
   if(l)return {title:fmtLong(l.date)+(l.topic?" · "+l.topic:""),text:l.noHw?"Домашки к этому занятию не было":(l.hw||""),files:l.noHw?[]:(l.files||[])};
   return null;
+}
+function solutionLink(f){
+  return f&&f.id?'<a class="btn ghost" href="/_blob/'+esc(encodeURIComponent(f.id))+'" target="_blank" rel="noopener noreferrer">Открыть PDF с ответами и решениями</a>':"";
+}
+function teacherKeyHtml(t){
+  if(!t.variant)return "";
+  var answers=t.answers||[];
+  return '<details class="vt-key"><summary>Ответы и решения</summary><p class="hint">Только для преподавателя</p>'+
+    solutionLink(t.solutionPdf)+
+    (answers.length?'<dl class="vt-key-list">'+answers.map(function(a){return '<div><dt>'+esc(a.n)+'</dt><dd>'+esc(a.answer)+'</dd></div>';}).join("")+'</dl>':'')+
+    (!answers.length&&!t.solutionPdf?'<p class="hint">Ключ пока не добавлен. Его можно прикрепить в разделе «Варианты».</p>':'')+'</details>';
 }
 function taskHtml(t){
   if(!t)return "";
   var h='<div class="label">Задание</div><div class="tk-title">'+esc(t.title)+'</div>';
   if(t.text)h+='<p class="tk-text">'+esc(t.text)+'</p>';
   else if(!t.files.length)h+='<p class="tk-text muted">Текст задания не записан</p>';
+  h+=teacherKeyHtml(t);
   if(t.files.length)h+='<div class="tk-files">'+t.files.map(function(f){
     var u=esc(fileUrl(f));
     return /^image\//.test(f.type||"")?'<a href="'+u+'" target="_blank" rel="noopener"><img class="tk-img" src="'+u+'" alt="'+esc(f.name)+'" loading="lazy"></a>'
@@ -1025,7 +1046,7 @@ function openSub(lid,sid,idx){
   var x=subFor(lid,sid), l=findLesson(lid), g=curGroup(); if(!x)return;
   var st=(g&&g.students||[]).filter(function(s){return s.id===sid;})[0];
   var vv=subVar(lid); if(!st)S.groups.forEach(function(gg){(gg.students||[]).forEach(function(z){if(z.id===sid)st=z;});});
-  var note=(st?st.name+' · ':'')+(vv?vv.title+', часть 2':'к занятию '+(l?fmtLong(l.date):''))+' · прислано '+fSubTime.format(new Date(x.updated||Date.now()))+(x.comment?'\nКомментарий: '+x.comment:'');
+  var note=(st?st.name+' · ':'')+(vv?vDisplay(vv)+', часть 2':'к занятию '+(l?fmtLong(l.date):''))+' · прислано '+fSubTime.format(new Date(x.updated||Date.now()))+(x.comment?'\nКомментарий: '+x.comment:'');
   var tk=taskInfo(l,vv), ix=Math.min(Math.max(+idx||0,0),Math.max(0,(x.files||[]).length-1));
   if(x.files&&x.files.length){V={files:x.files,i:ix,note:note,sub:x.id,task:tk};renderViewer();}
   else{V={files:[{id:'',name:'Комментарий',type:'text/note'}],i:0,note:note,sub:x.id,task:tk};renderViewer();}
@@ -2590,7 +2611,7 @@ function catChange(tg){
 }
 
 /* ---------- варианты (учитель) ---------- */
-var VT={open:{},del:null,delError:"",msg:"",busy:false,group:null};
+var VT={open:{},del:null,delError:"",msg:"",busy:false,group:null,solutions:{}};
 /* ---------- шкала перевода баллов и баллы за 2-ю часть ---------- */
 var SC={cfg:null,v2:{},pt:{},paste:{},open:false,loaded:false,loading:false,err:"",msg:"",t:null};
 function scReq(m,u,b){
@@ -2739,36 +2760,36 @@ function attNumbers(r){
     '<p><strong>Ошибки</strong> '+(r.mistakes.length?esc(r.mistakes.join(", ")):"—")+'</p>'+
     '<p><strong>Без ответа</strong> '+(r.omitted.length?esc(r.omitted.join(", ")):"—")+'</p></details>';
 }
-function saveVar(v){
+function saveVar(v,patch){
   if(VT.busy===v.id||!varById(v.id))return;
-  var d=Object.assign({},v);delete d.id;
-  write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).update(d);});
+  write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).update(patch);});
 }
 function vSet(v){var st=String(v.set||"").trim(),src=String(v.source||"");if(st&&!/^ЕГЭ 20\d\d$/.test(st))return st;var m=/(20\d\d)/.exec(st)||/(20\d\d)/.exec(src);if(!m)return st;return (/ЕГЭ\s*проф/i.test(src)?"ЕГЭ профиль ":"ЕГЭ ")+m[1];}
+function vDisplay(v){return v.studentNumber?"Вариант "+v.studentNumber:(v.title||"Вариант");}
+function variantSolutionEditor(v){
+  var state=VT.solutions[v.id]||{}, inputId="vt-sol-"+v.id;
+  return '<div class="vt-solution-edit"><strong>Ответы и решения второй части</strong><p class="hint" style="margin:0">PDF и ответы доступны только вам при проверке работ.</p><div class="cat-btns">'+
+    solutionLink(v.solutionPdf)+
+    (state.busy?'<span class="hint" role="status">Загружаю PDF…</span>':'<label class="btn ghost" for="'+esc(inputId)+'" style="cursor:pointer">'+(v.solutionPdf?'Заменить PDF':'Прикрепить PDF')+'</label><input type="file" id="'+esc(inputId)+'" data-vt-solution="'+esc(v.id)+'" accept=".pdf,application/pdf" hidden>')+
+    '</div>'+(state.message?'<p class="hint" role="status" style="margin:0">'+esc(state.message)+'</p>':'')+'</div>';
+}
 function renderVariantsT(){
   var h='<div class="toolbar"><button class="btn ghost" data-action="vt-back">← К журналу</button><h2 style="margin:0">Варианты</h2></div>';
   h+='<section class="panel vt-up"><h2>Загрузить варианты</h2><p class="hint" style="margin:6px 0 10px">Выберите подготовленный ZIP-архив с изображениями заданий и ответами. Ответы хранятся только на вашем сервере, ученикам они не видны.</p>'+
     '<div class="cat-btns"><label class="btn" for="vt-file" style="cursor:pointer">Выбрать архив</label><input type="file" id="vt-file" accept=".zip,application/zip" hidden></div>'+
     (VT.msg?'<p class="pg-msg" role="status" style="margin-top:8px">'+esc(VT.msg)+'</p>':'')+'</section>';
   h+=renderScalesT();
-  var vs=S.vars.slice().sort(function(a,b){return vSet(b).localeCompare(vSet(a),'ru',{numeric:true})||String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true})||(a.order||0)-(b.order||0);});
-  var vsets=[];vs.forEach(function(v){if(vsets.indexOf(vSet(v))<0)vsets.push(vSet(v));});
+  var vs=S.vars.slice().sort(function(a,b){return vDisplay(a).localeCompare(vDisplay(b),'ru',{numeric:true})||(a.order||0)-(b.order||0);});
   if(!vs.length)return h+'<div class="panel empty">Вариантов пока нет.</div>';
-  // вкладки по сборникам
-  if(vsets.indexOf(VT.set)<0)VT.set=vsets[0];
-  if(vsets.length>1)h+='<div class="vt-tabs" role="tablist" aria-label="Сборники">'+vsets.map(function(st){
-    var n=vs.filter(function(v){return vSet(v)===st;}).length;
-    return '<button class="tab" role="tab" data-action="vt-set" data-set="'+esc(st)+'" aria-selected="'+(st===VT.set)+'" aria-pressed="'+(st===VT.set)+'">'+esc(st||"Без сборника")+' <span class="vt-cnt">'+n+'</span></button>';}).join("")+'</div>';
-  vs=vs.filter(function(v){return vSet(v)===VT.set;});
   // результаты
   var g=S.groups.filter(function(x){return x.id===VT.group;})[0]||curGroup()||S.groups[0];
   if(g){
     var gv=vs.filter(function(v){return (v.groups||[]).indexOf(g.id)>=0;});
-    h+='<section class="panel"><div class="vt-results-head"><h2>Результаты'+(VT.set?' · '+esc(VT.set):'')+'</h2><div class="vt-result-groups" role="group" aria-label="Группа">'+S.groups.map(function(x){
+    h+='<section class="panel"><div class="vt-results-head"><h2>Результаты</h2><div class="vt-result-groups" role="group" aria-label="Группа">'+S.groups.map(function(x){
       return '<button type="button" data-action="vt-group" data-g="'+esc(x.id)+'" aria-pressed="'+(x.id===g.id)+'">'+esc(x.name)+'</button>';}).join("")+'</div></div>';
     if(!gv.length)h+='<p class="hint" style="margin-top:8px">Группе «'+esc(g.name)+'» пока не открыт ни один вариант. Отметьте группу у нужных вариантов ниже.</p>';
     else{
-      h+='<div class="table-wrap" style="margin-top:10px;overflow-x:auto"><table class="vt-res"><thead><tr><th scope="col">Ученик</th>'+gv.map(function(v){var yy=(/(20\d\d)/.exec(vSet(v))||[])[1];return '<th scope="col" title="'+esc(v.title+(vSet(v)?' · '+vSet(v):''))+'">'+esc(v.title.replace(/^Вариант\s*/,"В"))+'</th>';}).join("")+'</tr></thead><tbody>'+
+      h+='<div class="table-wrap" style="margin-top:10px;overflow-x:auto"><table class="vt-res"><thead><tr><th scope="col">Ученик</th>'+gv.map(function(v){return '<th scope="col" title="'+esc(vDisplay(v)+(vSet(v)?' · '+vSet(v):''))+'">'+esc(vDisplay(v).replace(/^Вариант\s*/,"В"))+'</th>';}).join("")+'</tr></thead><tbody>'+
         (g.students||[]).map(function(s){
           return '<tr><th scope="row">'+esc(s.name)+'</th>'+gv.map(function(v){
             var r=attSummary(attFor(v.id,s.id),v), sub=subFor("var-"+v.id,s.id), hasSub=sub&&((sub.files&&sub.files.length)||sub.comment);
@@ -2787,30 +2808,29 @@ function renderVariantsT(){
     }
     h+='</section>';
   }
-  var lastSet=null;
   h+='<div class="cat-list">'+vs.map(function(v){
-    var head='';
     var open=!!VT.open[v.id], n1=(v.part1||[]).length, noAns=(v.part1||[]).filter(function(t){return !t.answer;}).length;
-    var x=head+'<article class="cat-task'+(open?' open':'')+'"><div class="vt-row"><button class="cat-row" data-action="vt-toggle" data-v="'+esc(v.id)+'" aria-expanded="'+open+'">'+
-      '<span class="cat-title">'+esc(v.title)+(vSet(v)?' <span class="vt-setname">'+esc(vSet(v))+'</span>':'')+'</span><span class="cat-meta">'+n1+' + '+(v.part2||[]).length+' заданий'+(noAns?' · без ответа: '+noAns:'')+'</span><span class="cat-chev" aria-hidden="true">'+(open?'▴':'▾')+'</span></button>'+
+    var x='<article class="cat-task'+(open?' open':'')+'"><div class="vt-row"><button class="cat-row" data-action="vt-toggle" data-v="'+esc(v.id)+'" aria-expanded="'+open+'">'+
+      '<span class="cat-title">'+esc(vDisplay(v))+(vSet(v)?' <span class="vt-setname">'+esc(vSet(v))+'</span>':'')+'</span><span class="cat-meta">'+n1+' + '+(v.part2||[]).length+' заданий'+(noAns?' · без ответа: '+noAns:'')+'</span><span class="cat-chev" aria-hidden="true">'+(open?'▴':'▾')+'</span></button>'+
       '<span class="vt-groups">'+S.groups.map(function(gr){var on=(v.groups||[]).indexOf(gr.id)>=0;
         return '<label class="check"><input type="checkbox" data-vtg="'+esc(v.id)+'" data-g="'+esc(gr.id)+'"'+(on?' checked':'')+(VT.busy===v.id?' disabled':'')+'> '+esc(gr.name)+'</label>';}).join("")+'</span>'+
-      '<button type="button" class="btn danger vt-delete" data-action="vt-del" data-v="'+esc(v.id)+'" aria-label="Удалить '+esc(v.title)+'" aria-expanded="'+(VT.del===v.id)+'"'+(VT.busy?' disabled':'')+'>Удалить</button></div>';
+      '<button type="button" class="btn danger vt-delete" data-action="vt-del" data-v="'+esc(v.id)+'" aria-label="Удалить '+esc(vDisplay(v))+'" aria-expanded="'+(VT.del===v.id)+'"'+(VT.busy||VT.solutions[v.id]?.busy?' disabled':'')+'>Удалить</button></div>';
     if(VT.del===v.id){
-      x+='<div class="confirm vt-del-confirm"><span>Удалить «'+esc(v.title)+'» вместе с попытками и баллами учеников?</span>'+
+      x+='<div class="confirm vt-del-confirm"><span>Удалить «'+esc(vDisplay(v))+'» вместе с попытками и баллами учеников?</span>'+
         '<button type="button" class="btn" style="background:var(--miss);border-color:var(--miss)" data-action="vt-del-yes" data-v="'+esc(v.id)+'"'+(VT.busy?' disabled>Удаляю…':'>Удалить')+'</button>'+
         '<button type="button" class="link" data-action="vt-del-no"'+(VT.busy?' disabled':'')+'>Отмена</button>'+
         (VT.delError?'<span role="alert">'+esc(VT.delError)+'</span>':'')+'</div>';
     }
     if(open){
-      x+='<div class="cat-body"><div class="field" style="max-width:420px"><label for="vtt-'+v.id+'">Название</label><input type="text" id="vtt-'+v.id+'" data-vtt="'+esc(v.id)+'" value="'+esc(v.title)+'"></div>'+
+      x+='<div class="cat-body"><div class="field" style="max-width:420px"><label for="vtt-'+v.id+'">Исходное название</label><input type="text" id="vtt-'+v.id+'" data-vtt="'+esc(v.id)+'" value="'+esc(v.title)+'"></div>'+
         '<div class="field" style="max-width:420px"><label for="vts-'+v.id+'">Сборник</label><input type="text" id="vts-'+v.id+'" data-vts="'+esc(v.id)+'" value="'+esc(vSet(v))+'" placeholder="например, ЕГЭ профиль 2026"></div>'+
-        '<p class="hint">Проверьте картинки и ответы. Ответ можно исправить прямо здесь. Если подходят несколько записей, разделите их чертой: <b>0,5|1/2</b>. Запятая и точка считаются одинаково.</p>'+
+        variantSolutionEditor(v)+'<p class="hint">Проверьте картинки и ответы. Ответ можно исправить прямо здесь. Если подходят несколько записей первой части, разделите их чертой: <b>0,5|1/2</b>. Запятая и точка считаются одинаково.</p>'+
         '<div class="vt-tasks">'+(v.part1||[]).map(function(t,k){
           return '<div class="vt-task"><div class="v-n">'+esc(t.n)+'</div><div>'+(t.files||[]).map(function(f){return '<img class="vt-img" src="'+esc(f.url||("/_blob/"+f.id))+'" alt="" loading="lazy">';}).join("")+
             '<div class="v-ans"><label for="vta-'+v.id+'-'+k+'">Ответ</label><input type="text" id="vta-'+v.id+'-'+k+'" data-vta="'+esc(v.id)+'" data-k="'+k+'" value="'+esc(t.answer||"")+'"'+(t.answer?'':' class="vt-miss" placeholder="нет ответа"')+'></div></div></div>';
-        }).join("")+(v.part2||[]).map(function(t){
-          return '<div class="vt-task"><div class="v-n">'+esc(t.n)+'</div><div>'+(t.files||[]).map(function(f){return '<img class="vt-img" src="'+esc(f.url||("/_blob/"+f.id))+'" alt="" loading="lazy">';}).join("")+'<p class="hint">Вторая часть: ученик присылает фото решения.</p></div></div>';
+        }).join("")+(v.part2||[]).map(function(t,k){
+          var inputId='vt2a-'+v.id+'-'+k;
+          return '<div class="vt-task"><div class="v-n">'+esc(t.n)+'</div><div>'+(t.files||[]).map(function(f){return '<img class="vt-img" src="'+esc(f.url||("/_blob/"+f.id))+'" alt="" loading="lazy">';}).join("")+'<div class="field"><label for="'+esc(inputId)+'">Ответ (только для преподавателя)</label><textarea class="vt-answer2" rows="2" id="'+esc(inputId)+'" data-vt2a="'+esc(v.id)+'" data-k="'+k+'">'+esc(t.answer||"")+'</textarea></div></div></div>';
         }).join("")+'</div></div>';
     }
     return x+'</article>';
@@ -2824,12 +2844,11 @@ function vtAction(a,d){
     case "vt-open": S.mode="variants"; window.scrollTo(0,0); render(); return true;
     case "vt-back": S.mode=null; render(); return true;
     case "vt-group": VT.group=d.g; render(); return true;
-    case "vt-set": VT.set=d.set; render(); return true;
     case "vt-toggle": VT.open[d.v]=!VT.open[d.v]; render(); return true;
     case "vt-del": if(!VT.busy){VT.del=d.v;VT.delError="";render();} return true;
     case "vt-del-no": if(!VT.busy){VT.del=null;VT.delError="";render();} return true;
     case "vt-del-yes": {
-      var v=varById(d.v); if(!v||VT.del!==v.id||VT.busy)return true;
+      var v=varById(d.v); if(!v||VT.del!==v.id||VT.busy||VT.solutions[v.id]?.busy)return true;
       VT.busy=v.id; VT.delError=""; render();
       write("variants/"+v.id,function(){return S.db.doc("variants/"+v.id).delete();},function(ok){
         VT.busy=false;
@@ -2851,15 +2870,30 @@ function vtInput(t){
   if(t.dataset.sccell!==undefined){scCellInput(t);return true;}
   if(t.dataset.scmax!==undefined)return true;
   if(t.dataset.scpaste!==undefined){SC.paste[t.dataset.scpaste]=t.value;return true;}
-  if(t.dataset.vtt){var v=varById(t.dataset.vtt);v.title=t.value;clearTimeout(VT.tt);VT.tt=setTimeout(function(){saveVar(v);},600);return true;}
-  if(t.dataset.vts){var vs1=varById(t.dataset.vts);vs1.set=t.value.trim();clearTimeout(VT.ts);VT.ts=setTimeout(function(){saveVar(vs1);},600);return true;}
-  if(t.dataset.vta){var v2=varById(t.dataset.vta);v2.part1[+t.dataset.k].answer=t.value.trim();t.classList.toggle("vt-miss",!t.value.trim());clearTimeout(VT.ta);VT.ta=setTimeout(function(){saveVar(v2);},600);return true;}
+  if(t.dataset.vtt){var v=varById(t.dataset.vtt);if(!v)return true;v.title=t.value;clearTimeout(VT.tt);VT.tt=setTimeout(function(){saveVar(v,{title:v.title});},600);return true;}
+  if(t.dataset.vts){var vs1=varById(t.dataset.vts);if(!vs1)return true;vs1.set=t.value.trim();clearTimeout(VT.ts);VT.ts=setTimeout(function(){saveVar(vs1,{set:vs1.set});},600);return true;}
+  if(t.dataset.vta){var v2=varById(t.dataset.vta);if(!v2)return true;v2.part1[+t.dataset.k].answer=t.value.trim();t.classList.toggle("vt-miss",!t.value.trim());clearTimeout(VT.ta);VT.ta=setTimeout(function(){saveVar(v2,{part1:v2.part1});},600);return true;}
+  if(t.dataset.vt2a){var v3=varById(t.dataset.vt2a);if(!v3)return true;v3.part2[+t.dataset.k].answer=t.value.trim();clearTimeout(VT.ta2);VT.ta2=setTimeout(function(){saveVar(v3,{part2:v3.part2});},600);return true;}
   return false;
+}
+function uploadVariantSolution(id,file){
+  if(!varById(id)||VT.busy===id||VT.solutions[id]?.busy)return;
+  var status=VT.solutions[id]={busy:true,message:""};
+  render();
+  window.SITE.api("POST","/api/variants/"+encodeURIComponent(id)+"/solution",file,
+    {"Content-Type":"application/pdf","X-Filename":encodeURIComponent(file.name)})
+    .then(function(result){
+      var v=varById(id);if(v)v.solutionPdf=result.solutionPdf;
+      status.busy=false;status.message="PDF сохранён.";window.SITE.refresh();render();
+    },function(e){status.busy=false;status.message="Не получилось загрузить PDF: "+e.message;render();});
 }
 function vtChange(t){
   if(t.dataset.scmax!==undefined){scResize(t.dataset.scmax,t.value);return true;}
   if(t.dataset.scgroup!==undefined){scGroupExam(t.dataset.scgroup,t.value);return true;}
-  if(t.dataset.vtg){var v=varById(t.dataset.vtg);var gs=(v.groups||[]).filter(function(x){return x!==t.dataset.g;});if(t.checked)gs.push(t.dataset.g);v.groups=gs;saveVar(v);render();return true;}
+  if(t.dataset.vtg){var v=varById(t.dataset.vtg);if(!v)return true;var gs=(v.groups||[]).filter(function(x){return x!==t.dataset.g;});if(t.checked)gs.push(t.dataset.g);v.groups=gs;saveVar(v,{groups:gs});render();return true;}
+  if(t.dataset.vtSolution&&t.files&&t.files[0]){
+    var file=t.files[0];t.value="";uploadVariantSolution(t.dataset.vtSolution,file);return true;
+  }
   if(t.id==="vt-file"&&t.files&&t.files[0]){
     var f=t.files[0]; t.value=""; VT.msg="Загружаю «"+f.name+"» ("+Math.max(1,Math.round(f.size/1048576))+" МБ)…"; render();
     fetch("/api/variants/import",{method:"POST",credentials:"same-origin",headers:{"X-Journal":"1","Content-Type":"application/zip"},body:f})
