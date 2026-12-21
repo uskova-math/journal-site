@@ -213,6 +213,7 @@ function tooManyAttempts(ip) {
 
 /* ---------- файлы ---------- */
 const INLINE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg']);
+const VARIANT_SOLUTION_OWNER = 'teacher:variant-solution';
 function safeMime(m) {
   m = String(m || '').split(';')[0].trim().toLowerCase();
   if (INLINE_TYPES.has(m)) return m;
@@ -233,17 +234,19 @@ function dropFile(id) {
   Q.fileDel.run(id);
   try { fs.unlinkSync(path.join(FILES_DIR, id)); } catch (e) {}
 }
-function serveFile(req, res, id, download) {
+function serveFile(req, res, id, download, displayName) {
   const f = Q.fileGet.get(id);
   if (!f) return send(res, 404, 'Файл не найден', { 'Content-Type': 'text/plain; charset=utf-8' });
   const p = path.join(FILES_DIR, id);
   fs.stat(p, (err, st) => {
     if (err) return send(res, 404, 'Файл не найден', { 'Content-Type': 'text/plain; charset=utf-8' });
     const inline = !download && INLINE_TYPES.has(f.mime);
+    const extension = {'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','image/gif':'.gif','application/pdf':'.pdf'}[f.mime] || '';
+    const filename = displayName ? displayName + extension : f.name;
     const headers = Object.assign({}, SEC_HEADERS, {
       'Content-Type': f.mime + (f.mime.startsWith('text/') ? '; charset=utf-8' : ''),
       'Content-Length': st.size,
-      'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(f.name),
+      'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(filename),
       'Cache-Control': 'private, no-store',
     });
     if (f.mime.startsWith('text/')) headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
@@ -466,6 +469,46 @@ function variantSet(v) {
   if (!m) return set;
   return (/ЕГЭ\s*проф/i.test(src) ? 'ЕГЭ профиль ' : 'ЕГЭ ') + m[1];
 }
+// Номер для ученика не зависит от того, каким группам открыт вариант.
+function validVariantNumber(value) {
+  return typeof value === 'string' && /^\d{1,8}(?:\.\d{1,8})?$/.test(value);
+}
+function allocateVariantNumber(title, used) {
+  const found = String(title || '').match(/(?:вариант\s*№?\s*|^\s*№?\s*)(\d{1,8})(?:\.(\d{1,8}))?/iu);
+  if (found) {
+    const base = String(Number(found[1]));
+    const preferred = found[2] ? base + '.' + Number(found[2]) : base;
+    if (!used.has(preferred)) return preferred;
+    let suffix = 2;
+    while (used.has(base + '.' + suffix)) suffix++;
+    return base + '.' + suffix;
+  }
+  let number = 1;
+  while (used.has(String(number))) number++;
+  return String(number);
+}
+function setVariantNumber(id, variant, previous) {
+  if (validVariantNumber(previous?.studentNumber) && previous.title === variant.title) {
+    variant.studentNumber = previous.studentNumber;
+    return;
+  }
+  const used = new Set(allDocs('variants').filter(d=>d.id!==id).map(d=>d.data.studentNumber));
+  variant.studentNumber = allocateVariantNumber(variant.title, used);
+}
+function initializeVariantNumbers() {
+  const list = allDocs('variants').sort((a,b)=>(a.data.created||0)-(b.data.created||0) ||
+    (a.data.order||0)-(b.data.order||0) || a.updated-b.updated || a.id.localeCompare(b.id));
+  const used = new Set(), missing = [];
+  for (const doc of list) {
+    if (validVariantNumber(doc.data.studentNumber) && !used.has(doc.data.studentNumber)) used.add(doc.data.studentNumber);
+    else missing.push(doc);
+  }
+  for (const doc of missing) {
+    doc.data.studentNumber = allocateVariantNumber(doc.data.title, used);
+    used.add(doc.data.studentNumber);
+    putDoc('variants', doc.id, doc.data);
+  }
+}
 // Баллы за вторую часть ставит учитель вручную (коллекция vscores)
 function part2Score(vid, sid) {
   const d = getDoc('vscores', (vid + '_' + sid).slice(0, 64));
@@ -478,9 +521,11 @@ function publicScales() {
   return { ege: arr(d.ege), oge: arr(d.oge), groups: isPlain(d.groups) ? d.groups : {} };
 }
 function publicVariant(id, v, sid, gids) {
-  const strip = t => ({ n: String(t.n), files: t.files || [] });
+  const strip = t => ({ n: String(t.n), files: (t.files || []).map(f=>({
+    id:f.id, url:f.url, type:f.type, name:'Задание '+t.n,
+  })) });
   return {
-    id, title: v.title || 'Вариант', set: variantSet(v), order: v.order || 0,
+    id, title: 'Вариант ' + v.studentNumber, order: v.order || 0,
     part1: (v.part1 || []).map(strip), part2: (v.part2 || []).map(strip),
     result: attemptsPublic(studentRecord('attempts',id,sid).data, v),
     p2: part2Score(id, sid),
@@ -553,7 +598,7 @@ function whoIs(sid, gid) {
   const st = g && (g.data.students || []).find(s => s.id === sid);
   return (st ? st.name : 'Ученик') + (g && g.data.name ? ' (' + g.data.name + ')' : '');
 }
-function varLabel(v) { return (v.title || 'Вариант') + (variantSet(v) ? ' · ' + variantSet(v) : ''); }
+function varLabel(v) { return 'Вариант ' + v.studentNumber + (variantSet(v) ? ' · ' + variantSet(v) : ''); }
 function dateLabel(d) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
   return m ? (+m[3]) + ' ' + MONTHS[+m[2] - 1] : '';
@@ -923,7 +968,7 @@ function studentPayload(tok) {
     variants: allDocs('variants')
       .filter(v => (v.data.groups || []).some(id => gids.has(id)))
       .map(v => publicVariant(v.id, v.data, sid, gids))
-      .sort((a, b) => b.set.localeCompare(a.set, 'ru', { numeric: true }) || a.title.localeCompare(b.title, 'ru', { numeric: true }) || a.order - b.order),
+      .sort((a, b) => a.title.localeCompare(b.title, 'ru', { numeric: true }) || a.order - b.order),
     catalogs: catalogs.map(c => ({ id: c.id, name: c.data.name || 'Задания', tasks: (c.data.tasks || []).map(t => ({
       n: String(t.n || ''), title: t.title || '', materials: t.materials || [], practice: t.practice || [], full: Array.isArray(t.full) ? t.full : [] })) })),
     lessons, groupAvg: avg, groupAvgByMonth: avgByMonth, scales: publicScales(),
@@ -936,11 +981,11 @@ function fileCredential(tok) {
   return crypto.createHash('sha256').update('journal-files:' + tok).digest('hex');
 }
 function visibleFiles(payload) {
-  const ids = new Set();
-  function add(files) {
+  const ids = new Map();
+  function add(files, variantConditions) {
     for (const f of files || []) if (f && f.kind !== 'link') {
       const id = f.id || /^\/_blob\/([\w-]+)$/.exec(f.url || '')?.[1];
-      if (id) ids.add(id);
+      if (id && (variantConditions || !ids.has(id))) ids.set(id, variantConditions ? f.name : null);
     }
   }
   function submission(s) {
@@ -951,7 +996,7 @@ function visibleFiles(payload) {
   if (!payload) return ids;
   for (const l of payload.lessons) { add(l.files); add(l.board); submission(l.sub); }
   for (const v of payload.variants) {
-    for (const task of [...v.part1, ...v.part2]) add(task.files);
+    for (const task of [...v.part1, ...v.part2]) add(task.files, true);
     submission(v.sub);
   }
   for (const c of payload.catalogs) for (const t of c.tasks) { add(t.materials); add(t.full); }
@@ -966,16 +1011,18 @@ function studentFileToken(req, sid) {
       !crypto.timingSafeEqual(Buffer.from(proof), Buffer.from(fileCredential(current)))) return null;
   return current;
 }
-function mayReadStudentFile(req, sid, fid) {
+function studentFileGrant(req, sid, fid) {
   const current = studentFileToken(req, sid);
   if (!current) return false;
+  if (Q.fileGet.get(fid)?.owner === VARIANT_SOLUTION_OWNER) return false;
   const version = changeCount.get().n;
   if (version !== grantVersion) { fileGrants.clear(); grantVersion = version; }
   if (!fileGrants.has(sid)) {
     if (fileGrants.size >= 256) fileGrants.delete(fileGrants.keys().next().value);
     fileGrants.set(sid, visibleFiles(studentPayload(current)));
   }
-  return fileGrants.get(sid).has(fid);
+  const files = fileGrants.get(sid);
+  return files.has(fid) ? {displayName:files.get(fid)} : null;
 }
 
 /* ---------- импорт архива из журнала на Claude ---------- */
@@ -1048,77 +1095,136 @@ function importArchive(buf, confirmation) {
 /* ---------- загрузка вариантов из архива ---------- */
 // В архиве одна или несколько папок, в каждой variant.json и картинки заданий:
 // {"title":"Вариант 1","part1":[{"n":"1","images":["01.png"],"answer":"12"}],"part2":[{"n":"13","images":["13.png"]}]}
+// solutionPdf — необязательный PDF с ключом для преподавателя, отдельно от картинок условий.
+function storeVariantSolution(bytes, name) {
+  if (!bytes || bytes.length > 25 * 1024 * 1024 || !bytes.subarray(0, 1024).includes(Buffer.from('%PDF-')))
+    throw invalid('Выберите PDF с ответами и решениями объёмом до 25 МБ.');
+  name = String(name || 'Ответы и решения.pdf').slice(0,200);
+  const file = storeFile(bytes, name, 'application/pdf', undefined, VARIANT_SOLUTION_OWNER);
+  return { id:file.id, url:file.url, name, type:'application/pdf' };
+}
+function variantFileIds(v) {
+  const tasks = [...(v?.part1 || []), ...(v?.part2 || [])];
+  return [...tasks.flatMap(t => (t.files || []).map(f => f.id)), v?.solutionPdf?.id];
+}
+function detachUnreferencedFiles(ids) {
+  const removed = [];
+  const referenced = db.prepare('SELECT 1 FROM docs WHERE instr(data, ?) > 0 LIMIT 1');
+  for (const id of new Set(ids)) {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(id) || referenced.get(id)) continue;
+    Q.fileDel.run(id);
+    removed.push(id);
+  }
+  return removed;
+}
+function unlinkVariantFiles(ids) {
+  for (const id of ids) {
+    try { fs.rmSync(path.join(FILES_DIR, id), {force:true}); } catch (e) {}
+  }
+}
 function importVariants(buf) {
   const z = readZip(buf);
   const metas = z.names.filter(n => /(^|\/)variant\.json$/.test(n));
   if (!metas.length) throw Object.assign(new Error('В архиве нет variant.json.'), { status: 400 });
-  const out = [];
+  const out = [], created = [], replaced = [];
   const existing = allDocs('variants').length;
-  metas.forEach((mp, k) => {
-    const dir = mp.slice(0, mp.length - 'variant.json'.length);
-    const spec = JSON.parse(z.read(mp).toString('utf8'));
-    const conv = (t) => ({
-      n: String(t.n), answer: t.answer == null ? undefined : String(t.answer),
-      files: (t.images || []).map(img => {
-        const b = z.read(dir + img);
-        if (!b) throw Object.assign(new Error('Нет файла ' + dir + img), { status: 400 });
-        const mime = /\.png$/i.test(img) ? 'image/png' : /\.webp$/i.test(img) ? 'image/webp' : 'image/jpeg';
-        const f = storeFile(b, img, mime);
-        return { id: f.id, url: f.url, type: mime, name: img };
-      }),
-    });
-    const title = String(spec.title || ('Вариант ' + (existing + k + 1)));
-    const set = variantSet({ set: spec.set, source: spec.source });
-    const part1 = (spec.part1 || []).map(conv), part2 = (spec.part2 || []).map(conv);
-    // Тот же вариант уже загружен (то же название и сборник) — обновляем картинки, сохраняя
-    // группы, исправленные учителем ответы и результаты учеников.
-    const old = allDocs('variants').find(d => d.data.title === title && variantSet(d.data) === set);
-    if (old) {
-      const prev = {};
-      (old.data.part1 || []).forEach(t => { if (t.answer) prev[t.n] = t.answer; });
-      (old.data.part1 || []).concat(old.data.part2 || []).forEach(t => (t.files || []).forEach(f => dropFile(f.id)));
-      part1.forEach(t => { if (prev[t.n]) t.answer = prev[t.n]; });
-      const doc = Object.assign({}, old.data, { set, source: String(spec.source || old.data.source || ''), part1, part2, updated: Date.now() });
-      putDoc('variants', old.id, doc);
-      out.push({ id: old.id, title, part1: part1.length, part2: part2.length, updated: true });
-      return;
+  let removed = [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const [k, mp] of metas.entries()) {
+      const dir = mp.slice(0, mp.length - 'variant.json'.length);
+      const spec = JSON.parse(z.read(mp).toString('utf8'));
+      const conv = (t) => ({
+        n: String(t.n), answer: t.answer == null ? undefined : String(t.answer),
+        files: (t.images || []).map(img => {
+          const b = z.read(dir + img);
+          if (!b) throw invalid('Нет файла ' + dir + img);
+          const mime = /\.png$/i.test(img) ? 'image/png' : /\.webp$/i.test(img) ? 'image/webp' : 'image/jpeg';
+          const f = storeFile(b, img, mime);
+          created.push(f.id);
+          return { id: f.id, url: f.url, type: mime, name: img };
+        }),
+      });
+      const title = String(spec.title || ('Вариант ' + (existing + k + 1)));
+      const set = variantSet({ set: spec.set, source: spec.source });
+      const part1 = (spec.part1 || []).map(conv), part2 = (spec.part2 || []).map(conv);
+      let solutionPdf;
+      if (spec.solutionPdf != null && typeof spec.solutionPdf !== 'string') throw invalid('Неверное имя PDF с решениями.');
+      if (spec.solutionPdf) {
+        solutionPdf = storeVariantSolution(z.read(dir + spec.solutionPdf), spec.solutionPdf.split('/').pop());
+        created.push(solutionPdf.id);
+      }
+      // Повторная загрузка сохраняет назначение групп и исправленные учителем ответы.
+      const old = allDocs('variants').find(d => d.data.title === title && variantSet(d.data) === set);
+      if (old) {
+        for (const [tasks, previous] of [[part1, old.data.part1], [part2, old.data.part2]]) {
+          const answers = new Map((previous || []).map(t=>[String(t.n), t.answer]));
+          tasks.forEach(t => { if (answers.get(t.n)) t.answer = answers.get(t.n); });
+        }
+        replaced.push(...variantFileIds(old.data));
+        const doc = Object.assign({}, old.data, { set, source: String(spec.source || old.data.source || ''), part1, part2, updated: Date.now() });
+        if (solutionPdf) doc.solutionPdf = solutionPdf;
+        putDoc('variants', old.id, doc);
+        out.push({ id: old.id, title, part1: part1.length, part2: part2.length, updated: true });
+        continue;
+      }
+      const id = crypto.randomBytes(10).toString('hex');
+      const doc = { title, set, order: existing + k, groups: [],
+        source: String(spec.source || ''), part1, part2, created: Date.now() };
+      if (solutionPdf) doc.solutionPdf = solutionPdf;
+      setVariantNumber(id, doc);
+      putDoc('variants', id, doc);
+      out.push({ id, title: doc.title, part1: part1.length, part2: part2.length });
     }
-    const id = crypto.randomBytes(10).toString('hex');
-    const doc = { title, set, order: existing + k, groups: [],
-      source: String(spec.source || ''), part1, part2, created: Date.now() };
-    putDoc('variants', id, doc);
-    out.push({ id, title: doc.title, part1: doc.part1.length, part2: doc.part2.length });
-  });
+    removed = detachUnreferencedFiles(replaced);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    unlinkVariantFiles(created);
+    throw e;
+  }
+  unlinkVariantFiles(removed);
   return { variants: out };
 }
 
+function putVariantSolution(id, bytes, name) {
+  const variant = getDoc('variants', id);
+  if (!variant) throw Object.assign(new Error('Вариант не найден.'), {status:404});
+  let file, removed = [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    file = storeVariantSolution(bytes, name);
+    putDoc('variants', id, {...variant, solutionPdf:file, updated:Date.now()});
+    removed = detachUnreferencedFiles([variant.solutionPdf?.id]);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    if (file) unlinkVariantFiles([file.id]);
+    throw e;
+  }
+  unlinkVariantFiles(removed);
+  return file;
+}
+
 function deleteVariant(id) {
-  const removedFiles = [];
+  let removedFiles = [];
   db.exec('BEGIN IMMEDIATE');
   try {
     const variant = getDoc('variants', id);
-    const tasks = [...(variant?.part1 || []), ...(variant?.part2 || [])];
-    const files = new Set(tasks.flatMap(t => (t.files || []).map(f => f.id)));
+    const files = variantFileIds(variant);
     Q.del.run('variants', id);
     for (const coll of ['attempts', 'vscores']) {
       for (const doc of allDocs(coll)) {
         if (doc.data.variantId === id) Q.del.run(coll, doc.id);
       }
     }
-    const referenced = db.prepare('SELECT 1 FROM docs WHERE instr(data, ?) > 0 LIMIT 1');
-    for (const fid of files) {
-      if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(fid) || referenced.get(fid)) continue;
-      Q.fileDel.run(fid);
-      removedFiles.push(fid);
-    }
+    removedFiles = detachUnreferencedFiles(files);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
   }
-  for (const fid of removedFiles) {
-    try { fs.rmSync(path.join(FILES_DIR, fid), {force:true}); } catch (e) {}
-  }
+  unlinkVariantFiles(removedFiles);
 }
 
 /* ---------- маршруты ---------- */
@@ -1261,8 +1367,9 @@ async function handle(req, res) {
     return send(res, 404, '', {'Cache-Control': 'no-store'});
   }
   if ((mm = /^\/student-files\/([\w-]{1,64})\/([\w-]{6,64})$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
-    if (!mayReadStudentFile(req, mm[1], mm[2])) return send(res, 404, '', { 'Cache-Control': 'no-store' });
-    return serveFile(req, res, mm[2], url.searchParams.has('download'));
+    const grant = studentFileGrant(req, mm[1], mm[2]);
+    if (!grant) return send(res, 404, '', { 'Cache-Control': 'no-store' });
+    return serveFile(req, res, mm[2], url.searchParams.has('download'), grant.displayName);
   }
   if ((mm = /^\/_blob\/([A-Za-z0-9_-]{6,64})$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
     if (!isTeacher(req)) return send(res, 404, '', { 'Cache-Control': 'no-store' });
@@ -1357,7 +1464,8 @@ async function handle(req, res) {
         if (!isPlain(body)) return json(res, 400, { error: 'Нужен объект.' });
         if (coll === 'vscores' && !getDoc('variants', String(body.variantId || '')))
           return json(res, 404, { error: 'Вариант не найден.' });
-        const cur = coll === 'lessons' || coll === 'submissions' ? getDoc(coll, id) : null;
+        const cur = coll === 'lessons' || coll === 'submissions' || coll === 'variants' ? getDoc(coll, id) : null;
+        if (coll === 'variants') setVariantNumber(id, body, cur);
         putDoc(coll, id, body);
         notifyStudentDocument(coll, id, cur, body);
         return json(res, 200, { ok: true });
@@ -1366,7 +1474,8 @@ async function handle(req, res) {
         const body = await readJson(req);
         const cur = getDoc(coll, id);
         if (!cur) return json(res, 404, { error: 'Документ не найден.' });
-        const next = merge(coll === 'lessons' || coll === 'submissions' ? structuredClone(cur) : cur, body);
+        const next = merge(coll === 'lessons' || coll === 'submissions' || coll === 'variants' ? structuredClone(cur) : cur, body);
+        if (coll === 'variants') setVariantNumber(id, next, cur);
         putDoc(coll, id, next);
         notifyStudentDocument(coll, id, cur, next);
         return json(res, 200, { ok: true });
@@ -1418,6 +1527,12 @@ async function handle(req, res) {
       const buf = await readBody(req, 300 * 1024 * 1024);
       return json(res, 200, importVariants(buf));
     }
+    if ((mm = /^\/api\/variants\/([A-Za-z0-9_-]{1,64})\/solution$/.exec(p)) && m === 'POST') {
+      const buf = await readBody(req, 25 * 1024 * 1024);
+      let name = 'Ответы и решения.pdf';
+      try { name = decodeURIComponent(String(req.headers['x-filename'] || name)).slice(0,200); } catch {}
+      return json(res, 200, {solutionPdf:putVariantSolution(mm[1], buf, name)});
+    }
     if (p === '/api/import' && m === 'POST') {
       const buf = await readBody(req, 1024 * 1024 * 1024);
       return json(res, 200, importArchive(buf,url.searchParams.has('preview')?null:req.headers['x-import-confirm']));
@@ -1436,4 +1551,5 @@ const server = http.createServer((req, res) => {
   });
 });
 server.requestTimeout = 15 * 60e3;
+initializeVariantNumbers();
 server.listen(PORT, HOST, () => console.log(`Журнал запущен: http://${HOST}:${server.address().port}  (данные: ${DATA_DIR})`));
