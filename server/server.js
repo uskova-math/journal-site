@@ -22,6 +22,7 @@ const { readAdvancedCollection } = require('./advanced-collection');
 const { egeTheme, advancedInfo } = require('./practice-topics');
 const totp = require('./totp');
 const variantProgress = require('../public/static/variant-progress');
+const landingContent = require('./landing-content');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -121,11 +122,16 @@ const interactives = createInteractives({ allDocs, getDoc, putDoc });
 const COLLS = new Set(['groups', 'lessons', 'submissions', 'catalogs', 'variants', 'attempts', 'settings', 'vscores']);
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CABINET_SETTINGS = 'student-cabinet';
+const LANDING_SETTINGS = 'landing-content';
 function allDocs(coll) { return Q.list.all(coll).map(r => ({ id: r.id, data: JSON.parse(r.data), updated: r.updated })); }
 function getDoc(coll, id) { const r = Q.get.get(coll, id); return r ? JSON.parse(r.data) : null; }
 function putDoc(coll, id, data) { Q.put.run(coll, id, JSON.stringify(data), Date.now()); }
 
 function isPlain(o) { return o && typeof o === 'object' && !Array.isArray(o); }
+function landingOverrides() {
+  const texts = getDoc('settings', LANDING_SETTINGS)?.texts;
+  return isPlain(texts) ? texts : {};
+}
 function merge(target, src) {
   for (const k of Object.keys(src)) {
     if (['__proto__','constructor','prototype'].includes(k)) throw Object.assign(new Error('Недопустимое поле.'),{status:400});
@@ -1278,14 +1284,12 @@ async function handle(req, res) {
     return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /t/\nDisallow: /s/\nDisallow: /api/\nDisallow: /student-files/\nDisallow: /_blob/\n', {'Content-Type':'text/plain; charset=utf-8'});
   }
   if ((p === '/' || p === '/math') && (m === 'GET' || m === 'HEAD')) {
-    return fs.readFile(path.join(PUBLIC, 'landing.html'), 'utf8', (err, html) => {
-      if (err) return send(res, 500, 'Ошибка загрузки');
-      if (p === '/math') html = html.replace('property="og:url" content="https://helenmath.ru/"', 'property="og:url" content="https://helenmath.ru/math"');
-      if (preview) {
-        html = html.split('<link rel="icon"')[0] + '</head><body><h1>Математика с Еленой Усковой</h1><p>Подготовка к ОГЭ и профильному ЕГЭ.</p></body></html>';
-      }
-      send(res, 200, html, {'Content-Type':'text/html; charset=utf-8', 'Content-Length':Buffer.byteLength(html), 'Vary':'User-Agent', 'Cache-Control':'public, max-age=0, must-revalidate'});
-    });
+    let html = landingContent.render(landingOverrides());
+    if (p === '/math') html = html.replace('property="og:url" content="https://helenmath.ru/"', 'property="og:url" content="https://helenmath.ru/math"');
+    if (preview) {
+      html = html.split('<link rel="icon"')[0] + '</head><body><h1>Математика с Еленой Усковой</h1><p>Подготовка к ОГЭ и профильному ЕГЭ.</p></body></html>';
+    }
+    return send(res, 200, html, {'Content-Type':'text/html; charset=utf-8', 'Content-Length':Buffer.byteLength(html), 'Vary':'User-Agent', 'Cache-Control':'public, max-age=0, must-revalidate'});
   }
   if (p === '/login' && m === 'GET') return isTeacher(req) ? redirect(res, '/t/') : page(res, 'login.html');
   if (p === '/login' && m === 'POST') {
@@ -1316,6 +1320,12 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if ((p === '/t' || p === '/t/') && m === 'GET') return isTeacher(req) ? page(res, 'teacher.html') : redirect(res, '/login');
+  if (p === '/t/site' && m === 'GET') {
+    if (!isTeacher(req)) return redirect(res, '/login');
+    return send(res, 200, landingContent.render(landingOverrides(), true), {
+      'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'X-Robots-Tag':'noindex',
+    });
+  }
   if (p === '/t/interactives' && m === 'GET') return isTeacher(req) ? page(res, 'interactives.html') : redirect(res, '/login');
   if (p === '/t/practice' && m === 'GET') return isTeacher(req) ?
     practicePage(res, url.searchParams.get('exam') === 'oge' ? 'oge' : 'ege') : redirect(res, '/login');
@@ -1455,6 +1465,12 @@ async function handle(req, res) {
         updateCabinetSettings(await readJson(req));
         return json(res, 200, { ok: true });
       }
+    }
+    if (p === '/api/landing-content' && m === 'PATCH') {
+      const body = await readJson(req, 512 * 1024);
+      const texts = landingContent.update(landingOverrides(), body?.changes);
+      putDoc('settings', LANDING_SETTINGS, {texts});
+      return json(res, 200, {ok:true});
     }
 
     if ((mm = /^\/api\/docs\/([a-z]+)$/.exec(p)) && m === 'GET') {
