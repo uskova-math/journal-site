@@ -126,6 +126,45 @@ test('public landing, catalog and protected journal are reachable', async t => {
   assert.equal(journal.status, 302);
   assert.equal(journal.headers.get('location'), '/login');
 });
+test('only the teacher can edit landing texts; public pages render safe saved text', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-landing-editor-'));
+  const password = crypto.randomUUID();
+  setPassword(dir,password);
+  let app = await start(dir);
+  t.after(async () => { try { await app.stop(); } finally { fs.rmSync(dir, {recursive:true, force:true}); } });
+  const editor = await app.request('/t/site',{redirect:'manual'});
+  assert.equal(editor.status,302);
+  const change={changes:{'group-alpha-description':{before:
+    'Для тех, кто нацелен на 90 баллов и выше на профильном ЕГЭ. Первую часть мы уже прошли. Сейчас решаем задачи второй части и учимся оформлять развёрнутые решения.',
+    value:'Новое описание <script>опасный текст</script>\nВторая строка'},'group-alpha-availability':{before:'1 свободное место',value:'Мест нет'}}};
+  const patch=(body,headers={})=>app.request('/api/landing-content',{method:'PATCH',headers,body:JSON.stringify(body)});
+  assert.equal((await patch(change)).status,401);
+  const login=await app.request('/login',{method:'POST',body:JSON.stringify({password})});
+  const Cookie=login.headers.get('set-cookie').split(';')[0];
+  const headers={Cookie,'X-Journal':'1'};
+  const draft=await app.request('/t/site',{headers});
+  assert.equal(draft.status,200);
+  assert.equal(draft.headers.get('cache-control'),'no-store');
+  assert.match(await draft.text(), /data-edit-key="group-alpha-description"/);
+  assert.equal((await patch(change,{Cookie})).status,403);
+  assert.equal((await patch(change,headers)).status,200);
+  assert.equal((await patch(change,headers)).status,409);
+  assert.equal((await patch({changes:{unknown:{before:'',value:'x'}}},headers)).status,400);
+  assert.equal((await patch({changes:{'group-alpha-availability':{before:'Мест нет',value:'x'.repeat(81)}}},headers)).status,400);
+  for (const url of ['/','/math']) {
+    const body=await (await app.request(url)).text();
+    assert.ok(body.includes('Новое описание &lt;script&gt;опасный текст&lt;/script&gt;<br>Вторая строка'));
+    assert.ok(!body.includes('<script>опасный текст</script>'));
+    assert.equal((body.match(/Мест нет/g)||[]).length,2);
+    assert.ok(!body.includes('landing-editor-save'));
+    assert.ok(!body.includes('data-edit-key'));
+  }
+  const updated=await (await app.request('/t/site',{headers})).text();
+  assert.ok(updated.includes('Новое описание &lt;script&gt;опасный текст&lt;/script&gt;\nВторая строка'));
+  await app.stop();
+  app=await start(dir);
+  assert.ok((await (await app.request('/')).text()).includes('Мест нет'));
+});
 test('ОГЭ uses its own group access, shared conditions and answer formats', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-oge-'));
   const password = crypto.randomUUID();

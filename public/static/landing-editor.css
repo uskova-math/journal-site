@@ -1,0 +1,58 @@
+.landing-editor-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fff;
+  border-bottom: 2px solid var(--ink);
+  box-shadow: 0 3px 14px #010e6b18;
+  padding: 12px clamp(16px, 3vw, 36px);
+  font: 15px/1.35 var(--text-font);
+}
+.landing-editor-top {display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;max-width:1320px;margin:auto}
+.landing-editor-top strong {font-size:18px}
+.landing-editor-top p {margin:3px 0 0;color:var(--muted);max-width:55ch}
+.landing-editor-top p[data-error] {color:#991436}
+.landing-editor-actions {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.landing-editor-actions a {font-weight:600;min-height:44px;display:inline-flex;align-items:center;padding:0 6px}
+.landing-editor-actions button,.landing-editor-dialog button {
+  min-height:44px;border:1px solid var(--ink);border-radius:8px;padding:8px 13px;
+  background:white;color:var(--ink);font:600 14px/1.25 var(--text-font);cursor:pointer;
+}
+#landing-editor-save,.landing-editor-dialog button[type="submit"] {background:var(--ink);color:white}
+.landing-editor-actions button:disabled {opacity:.45;cursor:default}
+.landing-edit-field {
+  display:inline!important;color:inherit!important;font:inherit!important;
+  text-decoration:inherit!important;line-height:inherit!important;
+  padding:0!important;margin:0!important;border:0!important;
+  white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;
+  outline:1px dashed #9562be;outline-offset:3px;border-radius:3px;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;
+}
+.landing-edit-field:hover,.landing-edit-field:focus-visible {outline:2px solid #9562be;outline-offset:3px;background:#d9bce344}
+.landing-edit-field[data-changed] {outline:2px solid #429575;background:#54ad6626}
+.landing-edit-field[data-empty]::before {content:"Добавить текст";font-size:.85em;color:inherit;opacity:.8}
+.landing-edit-mode .hero-copy,.landing-edit-mode .hero-actions,.landing-edit-mode .portrait,.landing-edit-mode .scroll-arrive {animation:none}
+.landing-edit-mode :is(.section,.group-profile) {scroll-margin-top:125px}
+.landing-editor-dialog {
+  width:min(600px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;
+  border:1px solid var(--line);border-radius:15px;background:white;color:var(--ink);padding:24px;
+  font:16px/1.5 var(--text-font);box-shadow:0 12px 40px #010e6b40;
+}
+.landing-editor-dialog::backdrop {background:#15123980}
+.landing-editor-dialog h2 {font:600 23px/1.3 var(--text-font);margin:0 0 16px}
+.landing-editor-dialog label {display:block;font-weight:600;font-size:14px;margin-bottom:5px}
+.landing-editor-dialog textarea {
+  display:block;width:100%;min-height:80px;resize:vertical;padding:10px 12px;border:1px solid var(--line);
+  border-radius:8px;background:var(--paper);color:var(--ink);font:16px/1.5 var(--text-font);
+}
+.landing-editor-hint {margin:8px 0 0;color:var(--muted);font-size:14px}
+.landing-editor-dialog-actions {display:flex;justify-content:flex-end;align-items:center;gap:9px;margin-top:18px}
+@media(max-width:700px){
+  .landing-editor-bar {padding:9px 12px}
+  .landing-editor-top {gap:8px}
+  .landing-editor-actions {gap:6px;flex:1 1 100%}
+  .landing-editor-actions a {font-size:13px;min-height:38px}
+  .landing-editor-actions button {flex:1;font-size:13px;min-height:40px}
+  .landing-edit-mode :is(.section,.group-profile) {scroll-margin-top:190px}
+  .landing-editor-dialog {padding:18px}
+}
