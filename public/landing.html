@@ -287,6 +287,59 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
   html{scroll-behavior:auto}
   .back-top,.back-top.is-visible{transition:none;transform:none}
 }
+.intensive{margin-top:22px;border-radius:22px;overflow:hidden;background:#0a3b2d;color:#fff8e9;line-height:1.4}
+.intensive-top{position:relative;isolation:isolate;display:flex;align-items:center;gap:clamp(22px,3vw,44px);padding:30px clamp(36px,7vw,98px);background:radial-gradient(ellipse at 38% 120%,#236349,transparent 71%),linear-gradient(110deg,#12442f,#053529)}
+.intensive-top::before,.intensive-top::after{content:"";position:absolute;z-index:-1;pointer-events:none;background-image:url(/static/helenmath/intensive-january.jpg);background-size:550% auto;background-repeat:no-repeat;width:150px;height:100%;top:0}
+.intensive-top::before{left:0;background-position:top left;mask-image:radial-gradient(ellipse 96% 171px at top left,black 54%,transparent 99%)}
+.intensive-top::after{right:0;background-position:bottom right;mask-image:radial-gradient(ellipse 98% 147px at bottom right,black 55%,transparent 97%)}
+.intensive-date{flex:none;position:relative;transform:rotate(-4deg);margin-left:18px;padding:14px 18px 12px;border-radius:13px;text-align:center;background:#fff7e8;color:#0b3828;font-size:15px;font-weight:650;box-shadow:0 6px 0 #dce5bc,0 11px 22px #001c1680}
+.intensive-date::before,.intensive-date::after{content:"";position:absolute;top:-9px;left:20%;width:7px;height:20px;border-radius:5px;background:#d3f792;box-shadow:0 1px 3px #153d25a6}
+.intensive-date::after{left:auto;right:20%}
+.intensive-date b{display:block;font-size:40px;line-height:1.13;letter-spacing:-.05em}
+.intensive-copy{flex:1}
+.intensive-kicker{color:#d2f795;font-size:14px;font-weight:650;letter-spacing:.045em;text-transform:uppercase}
+.intensive h2{font:800 clamp(28px,3.2vw,43px)/1.13 var(--text-font);letter-spacing:-.035em;margin:5px 0 10px}
+.intensive-meta{font-size:17px;font-weight:550}
+.intensive-meta span+span::before{content:"·";color:#ccf58e;margin:0 10px}
+.intensive-actions{display:grid;justify-items:center;gap:3px;padding-top:10px}
+.intensive .button{border-radius:30px;background:#cdf68a;color:#083829;gap:10px;font-size:16px;line-height:1.3}
+.intensive .button:hover{background:#e2ffb6}
+.intensive-toggle{display:inline-flex;align-items:center;gap:10px;color:inherit;background:none;border:0;font:550 15px var(--text-font);min-height:44px;cursor:pointer}
+.intensive-toggle::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.intensive-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+.intensive-toggle:hover{text-decoration:underline;text-underline-offset:4px}
+.intensive-program:not([hidden]){display:grid;grid-template-columns:1fr 1fr 1.24fr;gap:12px;padding:0 18px 18px}
+.intensive-program>div{background:#fff8eb;color:#103a2d;padding:20px;border-radius:14px;font-size:16px}
+.intensive-program h3{font-size:20px}
+.intensive-program ul{margin:12px 0 0;padding-left:19px}
+.intensive-program li+li{margin-top:6px}
+.intensive-program li::marker{color:#427844}
+@media(max-width:980px){
+  .intensive-top{padding:24px 36px;gap:20px}
+  .intensive-date{font-size:14px;padding-inline:12px}
+  .intensive-date b{font-size:33px}
+  .intensive-kicker{font-size:12px}
+  .intensive-top::after{width:94px}
+  .intensive-program:not([hidden]){grid-template-columns:1fr 1fr}
+  .intensive-program>div:last-child{grid-column:1/-1}
+}
+@media(max-width:790px){
+  .intensive{margin-top:14px;border-radius:17px}
+  .intensive-top{flex-direction:column;text-align:center;gap:12px;padding:22px 14px 6px}
+  .intensive-top::before,.intensive-top::after{width:82px}
+  .intensive-top::before{mask-image:radial-gradient(ellipse 98% 95px at top left,black 55%,transparent 98%)}
+  .intensive-top::after{mask-image:radial-gradient(ellipse 98% 85px at bottom right,black 55%,transparent 98%)}
+  .intensive-date{margin:0;transform:none;padding:5px 14px;border-radius:24px;box-shadow:none;font-size:16px}
+  .intensive-date b{display:inline;font-size:inherit;letter-spacing:normal}
+  .intensive-date::before,.intensive-date::after{display:none}
+  .intensive h2{font-size:clamp(24px,6.6vw,32px);margin:5px 0 8px}
+  .intensive-meta{font-size:15px}
+  .intensive-meta span+span::before{margin:0 6px}
+  .intensive-actions{padding:0;gap:0}
+  .intensive .button{min-height:44px}
+  .intensive-program:not([hidden]){grid-template-columns:1fr;padding:0 10px 10px;gap:8px}
+  .intensive-program>div{padding:15px}
+}
 </style>
 </head>
 <body id="top">
@@ -301,6 +354,43 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px}
 </header>
 <main>
   <div class="wrap">
+    <!--january-intensive-->
+    <section class="intensive" id="intensive" aria-labelledby="intensive-title">
+      <div class="intensive-top">
+        <div class="intensive-date"><b>9–10</b> января 2027</div>
+        <div class="intensive-copy">
+          <p class="intensive-kicker">Интенсив · Профильный ЕГЭ</p>
+          <h2 id="intensive-title"><!--edit:intensive-title:70-->Всё о неравенствах<!--/edit--></h2>
+          <p class="intensive-meta"><span>Задание №&nbsp;15</span><span><!--edit:intensive-duration:28-->6 часов<!--/edit--></span><span><!--edit:intensive-price:25-->2 990 ₽<!--/edit--></span></p>
+        </div>
+        <div class="intensive-actions">
+          <a class="button" href="https://t.me/HELENMATH?text=Здравствуйте!%20Хочу%20записаться%20на%20интенсив%209–10%20января." aria-label="Записаться на интенсив в Telegram">Записаться в Telegram
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg>
+          </a>
+          <button type="button" class="intensive-toggle" aria-expanded="false" aria-controls="intensive-program">Программа и бонусы</button>
+        </div>
+      </div>
+      <div id="intensive-program" class="intensive-program" hidden>
+        <div><h3>9 января</h3><ul>
+          <li><!--edit:intensive-a1:130-->Квадратные неравенства<!--/edit--></li>
+          <li><!--edit:intensive-a2:130-->Двойные неравенства<!--/edit--></li>
+          <li><!--edit:intensive-a3:130-->Метод интервалов<!--/edit--></li>
+          <li><!--edit:intensive-a4:130-->Показательные неравенства<!--/edit--></li>
+        </ul></div>
+        <div><h3>10 января</h3><ul>
+          <li><!--edit:intensive-b1:130-->Логарифмы и их свойства<!--/edit--></li>
+          <li><!--edit:intensive-b2:130-->Логарифмические неравенства<!--/edit--></li>
+          <li><!--edit:intensive-b3:130-->Разбор неравенств с реального ЕГЭ<!--/edit--></li>
+        </ul></div>
+        <div><h3>Бонусы после интенсива</h3><ul>
+          <li><!--edit:intensive-c1:130-->Правила оформления решений на ЕГЭ<!--/edit--></li>
+          <li><!--edit:intensive-c2:130-->Примеры реальных решений на полный балл<!--/edit--></li>
+          <li><!--edit:intensive-c3:130-->Проверка ваших решений по критериям ФИПИ<!--/edit--></li>
+          <li><!--edit:intensive-c4:130-->Методичка-тренажёр для самостоятельной практики<!--/edit--></li>
+        </ul></div>
+      </div>
+    </section>
+    <!--/january-intensive-->
     <section class="hero" aria-labelledby="headline">
       <div class="hero-copy">
         <p class="hero-identity"><strong><!--edit:hero-name:80-->Елена Ускова<!--/edit--></strong> <span><!--edit:hero-experience:120-->преподаю математику с 2016&nbsp;года<!--/edit--></span></p>
@@ -544,6 +634,13 @@ if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: re
   }, { rootMargin: "0px 0px -36px 0px", threshold: 0.08 });
   for (const target of revealTargets) revealOnScroll.observe(target);
 }
+
+const intensiveToggle = document.querySelector(".intensive-toggle");
+intensiveToggle?.addEventListener("click", () => {
+  const program = document.getElementById("intensive-program");
+  program.hidden = !program.hidden;
+  intensiveToggle.setAttribute("aria-expanded", String(!program.hidden));
+});
 
 const buttons = document.querySelectorAll(".tabs button");
 for (const button of buttons) {

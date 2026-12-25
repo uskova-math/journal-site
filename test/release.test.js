@@ -94,6 +94,17 @@ test('student push routes each event only to devices opted into it', async t => 
   await send('/api/docs/submissions/math_one','PATCH',{fb:{at:1,text:'Good'}},headers);
   assert.deepEqual(fs.readFileSync(log,'utf8').trim().split('\n'), ['/second-homework','/first-materials','/first-feedback']);
 });
+test('January intensive expires after the second day in Moscow', t => {
+  const {render} = require('../server/landing-content');
+  const end = Date.parse('2027-01-11T00:00:00+03:00');
+  const clock = t.mock.method(Date, 'now', () => end - 1);
+  assert.match(render(), /id="intensive"/);
+  assert.match(render({}, true), /data-edit-key="intensive-title"/);
+  clock.mock.mockImplementation(() => end);
+  assert.doesNotMatch(render(), /id="intensive"/);
+  assert.match(render(), /id="headline"/);
+});
+
 test('public landing, catalog and protected journal are reachable', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-public-'));
   const app = await start(dir);

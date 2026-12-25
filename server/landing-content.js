@@ -28,6 +28,9 @@ function render(overrides = {}, editing = false) {
     if (!editing) return text === fields.get(key).value ? raw : escapeText(text).replace(/\n/g, '<br>');
     return `<span class="landing-edit-field" data-edit-key="${key}" data-edit-max="${max}" role="button" tabindex="0"${text ? '' : ' data-empty'}>${escapeText(text)}</span>`;
   });
+  if (Date.now() >= Date.parse('2027-01-11T00:00:00+03:00')) {
+    html = html.replace(/<!--january-intensive-->[\s\S]*?<!--\/january-intensive-->/, '');
+  }
   if (!editing) return html;
   html = html.replace('</head>', '<link rel="stylesheet" href="/static/landing-editor.css">\n</head>');
   html = html.replace('<body id="top">', `<body id="top" class="landing-edit-mode">
